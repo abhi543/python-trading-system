@@ -1407,6 +1407,21 @@ class AutoTradingBot:
                 bias_hint = "Price vs VWAP" if (current_price >= vwap_val) else "Sub-VWAP"
                 reason = f"Triple Confluence Neutral: {bias_hint} | 9 EMA: ₹{ema9_val:.2f}, 21 EMA: ₹{ema21_val:.2f}, RSI: {rsi_curr:.1f}"
 
+        elif self.strategy == "MINERVINI_VCP":
+            ema20_val = stock_data.get("ema_20") or current_price
+            ema50_val = stock_data.get("ema_50") or current_price
+            ema200_val = stock_data.get("ema_200") or current_price
+            rvol = stock_data.get("volume_ratio", 1.0)
+            pct_chg = stock_data.get("percent_change", 0.0)
+            if (current_price > ema20_val > ema50_val > ema200_val) and (rvol >= 1.35) and (0.4 <= pct_chg <= 6.0):
+                signal = "BUY"
+                suggested_sl = round(max(ema20_val * 0.995, current_price * (1.0 - self.stop_loss_pct / 100.0)), 2)
+                risk_dist = max(current_price * 0.005, current_price - suggested_sl)
+                suggested_tp = round(current_price + (risk_dist * 3.0), 2)
+                reason = f"Minervini VCP Breakout: Stage-2 MA Stack (20>50>200) | RVOL {rvol:.2f}x | +{pct_chg:.2f}%"
+            else:
+                reason = f"Minervini VCP Scanning: Price ₹{current_price:.2f} | RVOL {rvol:.2f}x | Awaiting Stage-2 pivot breakout"
+
         # Filter BUY/SELL signals with 200 EMA Macro Trend, NIFTY 50 Regime & Volume Breakout
         filter_status = None
         nifty_reg = getattr(self, "nifty_market_regime", {}).get("regime", "BULLISH")

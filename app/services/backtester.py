@@ -452,6 +452,23 @@ class BacktestEngine:
                         risk_d = max(price * 0.005, price - entry_sl)
                         entry_tp = round(price + (risk_d * 2.8), 2)
 
+                # Strategy 7: Minervini VCP (Volatility Contraction Pattern Breakout)
+                if sig == "HOLD" and strategy == "MINERVINI_VCP" and i >= 60:
+                    w1 = df.iloc[i - 45:i - 25]
+                    w2 = df.iloc[i - 25:i - 10]
+                    w3 = df.iloc[i - 10:i]
+                    d1 = (w1['high'].max() - w1['low'].min()) / max(1e-6, w1['high'].max())
+                    d2 = (w2['high'].max() - w2['low'].min()) / max(1e-6, w2['high'].max())
+                    d3 = (w3['high'].max() - w3['low'].min()) / max(1e-6, w3['high'].max())
+                    pivot_hi = float(w3['high'].max())
+                    final_lo = float(w3['low'].min())
+                    if (price > ema21 > ema200) and (d1 > d2 > d3) and (price > pivot_hi) and (vol_r >= 1.35):
+                        sig = "BUY"
+                        strat_tag = "Minervini VCP"
+                        entry_sl = max(round(final_lo * 0.995, 2), round(price * (1.0 - stop_loss_pct / 100.0), 2))
+                        risk_d = max(price * 0.005, price - entry_sl)
+                        entry_tp = round(price + (risk_d * 3.0), 2)
+
                 # If signal produced, open position
                 if sig in ["BUY", "SELL"] and entry_sl and entry_tp:
                     actual_entry = price * (1.0 + slippage_pct) if sig == "BUY" else price * (1.0 - slippage_pct)

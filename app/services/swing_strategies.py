@@ -550,12 +550,55 @@ class RSI2080Strategy(SwingStrategyBase):
 # ==============================================================================
 # UNIFIED CONFLUENCE ENGINE & MULTI-STRATEGY SCANNER
 # ==============================================================================
+class MinerviniVCPStrategy:
+    """Mark Minervini Volatility Contraction Pattern (VCP) — Stage 2 Trend Template + Progressive Tightening"""
+
+    @staticmethod
+    def evaluate(symbol: str, data: Dict[str, Any]) -> Dict[str, Any]:
+        from app.services.market_data import MarketDataService
+        from app.services.vcp_engine import VCPEngine
+
+        df = MarketDataService.get_historical_dataframe(symbol, period="1y", interval="1d")
+        if df is None or len(df) < 205:
+            return {"active": False, "reason": "Insufficient daily history for VCP (requires >= 205 bars)"}
+
+        res = VCPEngine.analyze_dataframe(df)
+        if not res.get("valid"):
+            return {
+                "active": False,
+                "strategy": "MINERVINI_VCP",
+                "score": res.get("score", 0),
+                "reason": f"VCP ({res.get('status', 'No VCP')}): Score {res.get('score', 0)}/100 | {res.get('contraction_summary', '')}"
+            }
+
+        cmp = res["cmp"]
+        sl_price = res["stop_loss"]
+        target_price = res["target_price"]
+        target_pct = round(((target_price - cmp) / cmp) * 100.0, 1) if cmp > 0 else 12.0
+        sl_pct = round(((cmp - sl_price) / cmp) * 100.0, 1) if cmp > 0 else 4.0
+
+        return {
+            "active": True,
+            "strategy": "MINERVINI_VCP",
+            "label": f"Minervini VCP ({res['status']})",
+            "score": res["score"],
+            "target_price": target_price,
+            "target_pct": target_pct,
+            "stop_loss": sl_price,
+            "stop_loss_pct": sl_pct,
+            "risk_reward": res["risk_reward"],
+            "holding_days": "5 - 20 Days",
+            "reason": f"Minervini VCP [{res['status']}] | Score {res['score']}/100 | Contractions: {res['contraction_summary']} | Pivot ₹{res['pivot']:.2f} | RVOL {res['rvol']:.2f}x"
+        }
+
+
 class UnifiedSwingScanner:
     """
     Runs all strategies on a stock, determines triggers,
     and calculates Multi-Strategy Confluence when multiple engines align.
     """
     STRATEGIES = {
+        "MINERVINI_VCP": MinerviniVCPStrategy,
         "RSI_20_80": RSI2080Strategy,
         "VWAP_EMA_RSI": VWAPEMARSIStrategy,
         "DMA_200": DMA200BreakoutStrategy,

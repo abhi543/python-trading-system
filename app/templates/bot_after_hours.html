@@ -145,6 +145,7 @@
                         <option value="RSI_20_80">RSI Extreme (Buy &le; 20 / Sell &ge; 80 Mean Reversion)</option>
                         <option value="VWAP_EMA_RSI">VWAP + EMA + RSI Confluence (Volume Anchor &amp; Momentum)</option>
                         <option value="DMA_200">200 DMA Regime Trend (Buy Above / Short Below 200 DMA)</option>
+                        <option value="MINERVINI_VCP">Minervini VCP (Volatility Contraction Pattern Breakout)</option>
                         <option value="VOLUME_SHOCKER">Volume Shocker Breakout (Institutional RVOL &ge; 1.75x)</option>
                         <option value="123_REVERSAL">1-2-3 Reversal Map [AGPro Series v2.1] (Neckline Break &amp; Target)</option>
                         <option value="SMA_CROSSOVER">Dual SMA Golden/Death Cross (9 / 21)</option>
@@ -2499,6 +2500,7 @@
         else if (stratVal === 'VWAP_EMA_RSI') stratName = 'VWAP+EMA+RSI Confluence';
         else if (stratVal === 'VOLUME_SHOCKER') stratName = 'Volume Shocker Breakout';
         else if (stratVal === 'DMA_200') stratName = '200 DMA Regime Trend';
+        else if (stratVal === 'MINERVINI_VCP') stratName = 'Minervini VCP Breakout';
         else if (stratVal === 'SMA_CROSSOVER') stratName = 'Dual SMA (9/21)';
         else stratName = stratVal;
         const mode = document.getElementById('bot-scan-mode')?.value || 'ALL_NIFTY_200';
