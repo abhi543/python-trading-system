@@ -42,7 +42,7 @@
             </div>
             <div>
                 <label class="ticket-field-label" for="cnc-cap-input">Your Cash / Trade (₹)</label>
-                <input type="number" id="cnc-cap-input" class="pro-input tabular-num" value="50000" min="1000" step="1000">
+                <input type="number" id="cnc-cap-input" class="pro-input tabular-num" value="10000" min="1000" step="1000">
             </div>
             <div>
                 <label class="ticket-field-label" for="cnc-dip-input">Dip Trigger (%)</label>
@@ -239,7 +239,7 @@
         try {
             const { leverage } = getSelectedMode();
             const payload = {
-                capital_per_trade: parseFloat(document.getElementById('cnc-cap-input').value || '50000'),
+                capital_per_trade: parseFloat(document.getElementById('cnc-cap-input').value || '10000'),
                 leverage: leverage,
                 bounce_confirm: document.getElementById('cnc-bounce-confirm-cb')?.checked ?? true,
                 strict_200: document.getElementById('cnc-strict-200-cb')?.checked ?? true,

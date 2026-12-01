@@ -2437,7 +2437,7 @@ def scan_cnc_dip():
         dip_pct = float(body.get("dip_pct", -1.0))
         tp_pct = float(body.get("tp_pct", 5.0))
         sl_pct = float(body.get("sl_pct", 3.0))
-        capital_per_trade = max(1000.0, float(body.get("capital_per_trade", 50000.0)))
+        capital_per_trade = max(1000.0, float(body.get("capital_per_trade", 10000.0)))
         leverage = max(1.0, min(5.0, float(body.get("leverage", 1.0))))
         strict_200 = bool(body.get("strict_200", True))
         bounce_confirm = bool(body.get("bounce_confirm", True))
