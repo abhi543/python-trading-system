@@ -364,6 +364,7 @@ class SwingTradingBot:
         """Calculates win rate, total P&L and average holding days for each of the 4 swing strategies"""
         trades = SwingTradeHistory.query.all()
         scorecard = {
+            "LOW_VOL_PULLBACK": {"trades": 0, "wins": 0, "pnl": 0.0, "days": []},
             "MINERVINI_VCP": {"trades": 0, "wins": 0, "pnl": 0.0, "days": []},
             "RSI_20_80": {"trades": 0, "wins": 0, "pnl": 0.0, "days": []},
             "VWAP_EMA_RSI": {"trades": 0, "wins": 0, "pnl": 0.0, "days": []},

@@ -469,6 +469,17 @@ class BacktestEngine:
                         risk_d = max(price * 0.005, price - entry_sl)
                         entry_tp = round(price + (risk_d * 3.0), 2)
 
+                # Strategy 8: 4-Rule Low-Volume Pullback (Close > 20 SMA > 50 SMA, Day <= -1%, Vol < 20D Avg, +5% TP / -3% SL)
+                if sig == "HOLD" and strategy == "LOW_VOL_PULLBACK" and i >= 50:
+                    sma20_v = float(df['close'].iloc[i - 19:i + 1].mean())
+                    sma50_v = float(df['close'].iloc[i - 49:i + 1].mean())
+                    day_ret = ((price - float(prev_row['close'])) / max(1e-6, float(prev_row['close']))) * 100.0
+                    if (price > sma20_v > sma50_v) and (day_ret <= -1.0) and (vol_r < 1.0):
+                        sig = "BUY"
+                        strat_tag = "Low-Vol Pullback (-1%)"
+                        entry_sl = float(round(price * 0.97))
+                        entry_tp = float(round(price * 1.05))
+
                 # If signal produced, open position
                 if sig in ["BUY", "SELL"] and entry_sl and entry_tp:
                     actual_entry = price * (1.0 + slippage_pct) if sig == "BUY" else price * (1.0 - slippage_pct)

@@ -592,12 +592,54 @@ class MinerviniVCPStrategy:
         }
 
 
+class LowVolPullbackStrategy:
+    """4-Rule Low-Volume Pullback (Close > 20 SMA > 50 SMA, Day <= -1%, Vol < 20D Avg, +5% TP / -3% SL)"""
+
+    @staticmethod
+    def evaluate(symbol: str, data: Dict[str, Any]) -> Dict[str, Any]:
+        from app.services.market_data import MarketDataService
+
+        df = MarketDataService.get_historical_dataframe(symbol, period="3mo", interval="1d")
+        if df is None or len(df) < 55:
+            return {"active": False, "reason": "Insufficient daily history (requires >= 55 bars)"}
+
+        close = df["Close"].astype(float)
+        vol = df["Volume"].astype(float)
+        cmp = float(close.iloc[-1])
+        prev_c = float(close.iloc[-2])
+        sma20 = float(close.rolling(20).mean().iloc[-1])
+        sma50 = float(close.rolling(50).mean().iloc[-1])
+        vol20 = float(vol.rolling(20).mean().iloc[-1])
+        rvol = float(vol.iloc[-1]) / vol20 if vol20 > 0 else 1.0
+        day_pct = ((cmp - prev_c) / prev_c) * 100.0
+
+        if (cmp > sma20 > sma50) and (day_pct <= -1.0) and (rvol < 1.0):
+            sl_price = float(round(cmp * 0.97))
+            target_price = float(round(cmp * 1.05))
+            return {
+                "active": True,
+                "strategy": "LOW_VOL_PULLBACK",
+                "label": "4-Rule Low-Vol Pullback",
+                "score": min(95, int(78 + (1.0 - rvol) * 20)),
+                "target_price": target_price,
+                "target_pct": 5.0,
+                "stop_loss": sl_price,
+                "stop_loss_pct": 3.0,
+                "risk_reward": "1 : 1.7",
+                "holding_days": "3 - 12 Days",
+                "reason": f"4-Rule Pullback: Above 20/50 SMA | Day {day_pct:+.2f}% | Quiet RVOL {rvol:.2f}x"
+            }
+
+        return {"active": False, "strategy": "LOW_VOL_PULLBACK", "reason": f"Awaiting -1% low-vol dip above 20>50 SMA (Day {day_pct:+.2f}%, RVOL {rvol:.2f}x)"}
+
+
 class UnifiedSwingScanner:
     """
     Runs all strategies on a stock, determines triggers,
     and calculates Multi-Strategy Confluence when multiple engines align.
     """
     STRATEGIES = {
+        "LOW_VOL_PULLBACK": LowVolPullbackStrategy,
         "MINERVINI_VCP": MinerviniVCPStrategy,
         "RSI_20_80": RSI2080Strategy,
         "VWAP_EMA_RSI": VWAPEMARSIStrategy,

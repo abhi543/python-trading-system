@@ -2425,6 +2425,97 @@ def download_sample_csv():
         return jsonify({"success": False, "error": str(e)}), 400
 
 
+@api_bp.route('/cnc-dip/scan', methods=['GET', 'POST'])
+def scan_cnc_dip():
+    """Scans NIFTY 200 for 4-Rule Low-Volume Pullback CNC setups (Close > 20 SMA > 50 SMA, Day <= -1%, Vol < 20D Avg)."""
+    try:
+        import yfinance as yf
+        from app.models.trading import NIFTY_50_DEFAULT, NIFTY_200_DEFAULT
+
+        body = request.get_json(silent=True) or {}
+        dip_pct = float(body.get("dip_pct", -1.0))
+        tp_pct = float(body.get("tp_pct", 5.0))
+        sl_pct = float(body.get("sl_pct", 3.0))
+        capital_per_trade = max(1000.0, float(body.get("capital_per_trade", 15000.0)))
+
+        skip_syms = {"GUJGASLTD.NS", "L&TFH.NS", "GMRINFRA.NS", "LTIM.NS", "TATAMOTORS.NS", "ZOMATO.NS"}
+        aliases = {"ICICIPRULI": "ICICILIFE"}
+        universe = [s for s in dict.fromkeys(list(NIFTY_50_DEFAULT) + list(NIFTY_200_DEFAULT)) if s not in skip_syms]
+
+        data = yf.download(["^NSEI"] + universe, period="6mo", interval="1d", group_by="ticker", threads=True, progress=False)
+
+        nifty_bullish = True
+        nifty_cmp = 0.0
+        if "^NSEI" in data.columns.get_level_values(0):
+            ndf = data["^NSEI"].dropna(subset=["Close"])
+            if len(ndf) >= 50:
+                nifty_cmp = round(float(ndf["Close"].iloc[-1]), 2)
+                nifty_sma50 = float(ndf["Close"].rolling(50).mean().iloc[-1])
+                nifty_bullish = nifty_cmp >= nifty_sma50
+
+        triggered = []
+        watchlist = []
+        cols_l0 = set(data.columns.get_level_values(0))
+
+        for sym in universe:
+            if sym not in cols_l0:
+                continue
+            df = data[sym].dropna(subset=["Close", "Volume"])
+            if len(df) < 55:
+                continue
+            close = df["Close"].astype(float)
+            vol = df["Volume"].astype(float)
+            sma20 = float(close.rolling(20).mean().iloc[-1])
+            sma50 = float(close.rolling(50).mean().iloc[-1])
+            vol20 = float(vol.rolling(20).mean().iloc[-1])
+
+            cmp = float(close.iloc[-1])
+            prev_c = float(close.iloc[-2])
+            curr_v = float(vol.iloc[-1])
+            day_pct = ((cmp - prev_c) / prev_c) * 100.0
+            rvol = (curr_v / vol20) if vol20 > 0 else 1.0
+
+            if cmp > sma20 > sma50:
+                clean = sym.replace(".NS", "").replace(".BO", "").upper()
+                z_sym = aliases.get(clean, clean)
+                qty = max(1, int(capital_per_trade // cmp))
+                sl = float(round(cmp * (1.0 - sl_pct / 100.0)))
+                tp = float(round(cmp * (1.0 + tp_pct / 100.0)))
+                row = {
+                    "symbol": sym,
+                    "display_symbol": clean,
+                    "zerodha_symbol": z_sym,
+                    "cmp": round(cmp, 2),
+                    "day_pct": round(day_pct, 2),
+                    "rvol": round(rvol, 2),
+                    "sma20": round(sma20, 2),
+                    "sma50": round(sma50, 2),
+                    "qty": qty,
+                    "sl": sl,
+                    "tp": tp,
+                    "order_value": round(qty * cmp, 2),
+                    "dist_sma20_pct": round(((cmp - sma20) / sma20) * 100.0, 2)
+                }
+                if day_pct <= dip_pct and rvol < 1.0:
+                    triggered.append(row)
+                elif dip_pct < day_pct <= 0.25 and rvol < 1.0:
+                    watchlist.append(row)
+
+        triggered.sort(key=lambda x: x["rvol"])
+        watchlist.sort(key=lambda x: x["dist_sma20_pct"])
+        return jsonify({
+            "success": True,
+            "scanned_count": len(universe),
+            "nifty_bullish": nifty_bullish,
+            "nifty_cmp": nifty_cmp,
+            "triggered": triggered,
+            "watchlist": watchlist[:25]
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+
 
 
 

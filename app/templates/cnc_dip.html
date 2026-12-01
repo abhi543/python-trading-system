@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+
+{% block title %}CNC Dip Desk | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<div style="display: flex; flex-direction: column; gap: 16px;">
+    <!-- Header & Config Card -->
+    <section class="card-pro" style="padding: 20px;">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px;">
+            <div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <i data-lucide="trending-down" style="width: 20px; height: 20px; color: var(--accent);"></i>
+                    <h1 style="font-size: 18px; font-weight: 800; margin: 0;">CNC Dip Desk — 4-Rule Low-Volume Pullback</h1>
+                    <span class="delta-chip" id="cnc-nifty-regime" style="background: var(--bg-elevated); color: var(--text-muted);">NIFTY 50: Pending Scan</span>
+                </div>
+                <p style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">
+                    Scans NIFTY 200 for <strong>Close &gt; 20 SMA &gt; 50 SMA</strong>, <strong>Day &le; -1.0%</strong>, and <strong>Volume &lt; 20D Avg</strong> — exports 3-leg <strong>CNC</strong> orders directly to Zerodha Kite Baskets.
+                </p>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                <button type="button" id="cnc-scan-btn" class="pro-btn pro-btn-primary" onclick="runCncDipScan()">
+                    <i data-lucide="radar" style="width: 15px; height: 15px;"></i>
+                    <span>Scan NIFTY 200</span>
+                </button>
+                <button type="button" id="cnc-export-zerodha-btn" class="pro-btn" onclick="exportCncZerodhaBasket()" style="border-color: rgba(245, 158, 11, 0.55); color: var(--warn); font-weight: 700;" disabled>
+                    <i data-lucide="shopping-basket" style="width: 15px; height: 15px;"></i>
+                    <span>Zerodha CNC Basket (.json)</span>
+                </button>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px;">
+            <div>
+                <label class="ticket-field-label" for="cnc-cap-input">Capital / Trade (₹)</label>
+                <input type="number" id="cnc-cap-input" class="pro-input tabular-num" value="15000" min="1000" step="1000">
+            </div>
+            <div>
+                <label class="ticket-field-label" for="cnc-dip-input">Dip Trigger (%)</label>
+                <input type="number" id="cnc-dip-input" class="pro-input tabular-num" value="-1.0" max="-0.1" step="0.1">
+            </div>
+            <div>
+                <label class="ticket-field-label" for="cnc-tp-input">Target (%)</label>
+                <input type="number" id="cnc-tp-input" class="pro-input tabular-num" value="5.0" min="0.5" step="0.5">
+            </div>
+            <div>
+                <label class="ticket-field-label" for="cnc-sl-input">Stop-Loss (%)</label>
+                <input type="number" id="cnc-sl-input" class="pro-input tabular-num" value="3.0" min="0.5" step="0.5">
+            </div>
+        </div>
+    </section>
+
+    <!-- Triggered Today Table -->
+    <section class="card-pro" style="overflow: hidden;">
+        <div style="padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 14px; font-weight: 700;">Triggered Today (Ready for Zerodha CNC Basket)</span>
+                <span class="delta-chip" id="cnc-triggered-count" style="background: var(--accent-soft); color: var(--accent);">0</span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <button type="button" class="pro-btn" onclick="selectTopNCnc(4)" style="padding: 5px 10px; font-size: 12px;">Select Top 4</button>
+                <button type="button" class="pro-btn" onclick="toggleSelectAllCnc(true)" style="padding: 5px 10px; font-size: 12px;">Select All</button>
+                <button type="button" class="pro-btn" onclick="toggleSelectAllCnc(false)" style="padding: 5px 10px; font-size: 12px;">Clear</button>
+            </div>
+        </div>
+
+        <div style="overflow-x: auto; max-height: 440px;">
+            <table class="table-pro">
+                <thead>
+                    <tr>
+                        <th style="width: 36px;"><input type="checkbox" id="cnc-select-all-cb" onchange="toggleSelectAllCnc(this.checked)"></th>
+                        <th>Stock</th>
+                        <th class="num">CMP</th>
+                        <th class="num">Day %</th>
+                        <th class="num">RVOL</th>
+                        <th class="num">20 SMA</th>
+                        <th class="num">Qty</th>
+                        <th class="num">SL (-3%)</th>
+                        <th class="num">Target (+5%)</th>
+                        <th class="num">Order Value</th>
+                        <th class="num">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="cnc-triggered-tbody">
+                    <tr>
+                        <td colspan="11" style="text-align: center; padding: 32px; color: var(--text-muted);">Click <strong>Scan NIFTY 200</strong> to find live 4-Rule Low-Volume Pullback stocks.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Watchlist Ready Table -->
+    <section class="card-pro" style="overflow: hidden;">
+        <div style="padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 14px; font-weight: 700;">Watchlist Ready (Close &gt; 20 SMA &gt; 50 SMA, Low Vol, Near 20 SMA)</span>
+                <span class="delta-chip" id="cnc-watchlist-count" style="background: var(--bg-elevated); color: var(--text-muted);">0</span>
+            </div>
+        </div>
+
+        <div style="overflow-x: auto; max-height: 320px;">
+            <table class="table-pro">
+                <thead>
+                    <tr>
+                        <th>Stock</th>
+                        <th class="num">CMP</th>
+                        <th class="num">Day %</th>
+                        <th class="num">RVOL</th>
+                        <th class="num">Dist to 20 SMA</th>
+                        <th class="num">SL (-3%)</th>
+                        <th class="num">Target (+5%)</th>
+                    </tr>
+                </thead>
+                <tbody id="cnc-watchlist-tbody">
+                    <tr>
+                        <td colspan="7" style="text-align: center; padding: 24px; color: var(--text-muted);">Run scan to populate watchlist.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<script>
+    let cncTriggeredRows = [];
+
+    function buildZerodhaCncItem(zSym, side, qty, price, orderType = 'LIMIT', triggerPrice = 0) {
+        const cleanSym = (zSym || '').replace('.NS', '').replace('.BO', '').trim().toUpperCase();
+        const numQty = Math.max(1, parseInt(qty, 10) || 1);
+        const numPrice = Math.round(parseFloat(price || 0));
+        const numTrig = Math.round(parseFloat(triggerPrice || 0));
+
+        return {
+            id: Date.now() + Math.floor(Math.random() * 100000),
+            instrument: {
+                tradingsymbol: cleanSym,
+                symbol: cleanSym,
+                exchange: "NSE",
+                segment: "NSE",
+                lotSize: 1,
+                tickSize: 0.05,
+                isEquity: true,
+                isWeekly: false,
+                tradable: true,
+                type: "EQ"
+            },
+            weight: 0,
+            params: {
+                variety: "regular",
+                transactionType: side === 'SELL' ? 'SELL' : 'BUY',
+                product: "CNC",
+                orderType: orderType,
+                quantity: numQty,
+                price: orderType === 'MARKET' ? 0 : numPrice,
+                triggerPrice: numTrig,
+                disclosedQuantity: 0,
+                validity: "DAY",
+                validityTTL: 1,
+                gtt: null,
+                tags: ["CNC_DIP_4RULE"]
+            }
+        };
+    }
+
+    async function runCncDipScan() {
+        const btn = document.getElementById('cnc-scan-btn');
+        btn.disabled = true;
+        btn.querySelector('span').textContent = 'Scanning 200 NSE Stocks...';
+
+        try {
+            const payload = {
+                capital_per_trade: parseFloat(document.getElementById('cnc-cap-input').value || '15000'),
+                dip_pct: parseFloat(document.getElementById('cnc-dip-input').value || '-1.0'),
+                tp_pct: parseFloat(document.getElementById('cnc-tp-input').value || '5.0'),
+                sl_pct: parseFloat(document.getElementById('cnc-sl-input').value || '3.0')
+            };
+            const res = await fetch('/api/cnc-dip/scan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!data.success) {
+                window.showGlobalToast(data.error || 'Scan failed', 'error');
+                return;
+            }
+
+            const regimeEl = document.getElementById('cnc-nifty-regime');
+            if (regimeEl) {
+                regimeEl.textContent = data.nifty_bullish
+                    ? `NIFTY ${data.nifty_cmp} · Above 50 SMA (Bullish)`
+                    : `NIFTY ${data.nifty_cmp} · Below 50 SMA (Caution)`;
+                regimeEl.style.background = data.nifty_bullish ? 'var(--profit-soft)' : 'var(--warn-soft)';
+                regimeEl.style.color = data.nifty_bullish ? 'var(--profit)' : 'var(--warn)';
+            }
+
+            cncTriggeredRows = data.triggered || [];
+            renderTriggeredRows();
+            renderWatchlistRows(data.watchlist || []);
+            window.showGlobalToast(`Scanned ${data.scanned_count} NSE stocks: ${cncTriggeredRows.length} triggered`, 'success');
+        } catch (err) {
+            window.showGlobalToast('Scan error: ' + err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.querySelector('span').textContent = 'Scan NIFTY 200';
+        }
+    }
+
+    function renderTriggeredRows() {
+        const tbody = document.getElementById('cnc-triggered-tbody');
+        const countEl = document.getElementById('cnc-triggered-count');
+        const exportBtn = document.getElementById('cnc-export-zerodha-btn');
+        if (countEl) countEl.textContent = cncTriggeredRows.length;
+        if (exportBtn) exportBtn.disabled = cncTriggeredRows.length === 0;
+
+        if (!cncTriggeredRows.length) {
+            tbody.innerHTML = `<tr><td colspan="11" style="text-align: center; padding: 28px; color: var(--text-muted);">No stocks met all 4 rules today. Check Watchlist Ready below.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = cncTriggeredRows.map((r, idx) => `
+            <tr>
+                <td data-label="Select"><input type="checkbox" class="cnc-row-cb" data-idx="${idx}" ${idx < 4 ? 'checked' : ''}></td>
+                <td data-label="Stock"><a href="/?symbol=${encodeURIComponent(r.symbol)}" style="color: var(--accent); font-family: var(--font-mono); font-weight: 700; text-decoration: none;">${r.zerodha_symbol}</a></td>
+                <td data-label="CMP" class="num">${window.formatINR(r.cmp)}</td>
+                <td data-label="Day %" class="num val-loss">${window.formatSignedPct(r.day_pct)}</td>
+                <td data-label="RVOL" class="num">${Number(r.rvol).toFixed(2)}x</td>
+                <td data-label="20 SMA" class="num">${window.formatINR(r.sma20)}</td>
+                <td data-label="Qty" class="num">${r.qty}</td>
+                <td data-label="SL" class="num val-loss">${window.formatINR(r.sl)}</td>
+                <td data-label="Target" class="num val-profit">${window.formatINR(r.tp)}</td>
+                <td data-label="Order Value" class="num">${window.formatINR(r.order_value)}</td>
+                <td data-label="Action" class="num">
+                    <button type="button" class="pro-btn" style="padding: 4px 10px; font-size: 11px;" onclick="downloadSingleCncBasket(${idx})">Kite .json</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    function renderWatchlistRows(rows) {
+        const tbody = document.getElementById('cnc-watchlist-tbody');
+        const countEl = document.getElementById('cnc-watchlist-count');
+        if (countEl) countEl.textContent = rows.length;
+        if (!rows.length) {
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 24px; color: var(--text-muted);">No watchlist candidates found.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = rows.map(r => `
+            <tr>
+                <td data-label="Stock"><a href="/?symbol=${encodeURIComponent(r.symbol)}" style="color: var(--accent); font-family: var(--font-mono); font-weight: 700; text-decoration: none;">${r.zerodha_symbol}</a></td>
+                <td data-label="CMP" class="num">${window.formatINR(r.cmp)}</td>
+                <td data-label="Day %" class="num ${r.day_pct < 0 ? 'val-loss' : 'val-profit'}">${window.formatSignedPct(r.day_pct)}</td>
+                <td data-label="RVOL" class="num">${Number(r.rvol).toFixed(2)}x</td>
+                <td data-label="Dist 20 SMA" class="num">${window.formatSignedPct(r.dist_sma20_pct)}</td>
+                <td data-label="SL" class="num val-loss">${window.formatINR(r.sl)}</td>
+                <td data-label="Target" class="num val-profit">${window.formatINR(r.tp)}</td>
+            </tr>
+        `).join('');
+    }
+
+    function toggleSelectAllCnc(checked) {
+        document.querySelectorAll('.cnc-row-cb').forEach(cb => { cb.checked = checked; });
+        const topCb = document.getElementById('cnc-select-all-cb');
+        if (topCb) topCb.checked = checked;
+    }
+
+    function selectTopNCnc(n) {
+        document.querySelectorAll('.cnc-row-cb').forEach((cb, i) => { cb.checked = i < n; });
+    }
+
+    function downloadJsonFile(items, filename) {
+        const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    function downloadSingleCncBasket(idx) {
+        const r = cncTriggeredRows[idx];
+        if (!r) return;
+        const items = [
+            buildZerodhaCncItem(r.zerodha_symbol, 'BUY', r.qty, r.cmp, 'MARKET', 0),
+            buildZerodhaCncItem(r.zerodha_symbol, 'SELL', r.qty, r.sl, 'SL', r.sl),
+            buildZerodhaCncItem(r.zerodha_symbol, 'SELL', r.qty, r.tp, 'LIMIT', 0)
+        ];
+        downloadJsonFile(items, `zerodha_cnc_${r.zerodha_symbol}_3legs.json`);
+        window.showGlobalToast(`Downloaded 3-leg CNC basket for ${r.zerodha_symbol}`, 'success');
+    }
+
+    function exportCncZerodhaBasket() {
+        const selected = [];
+        document.querySelectorAll('.cnc-row-cb').forEach(cb => {
+            if (cb.checked) {
+                const r = cncTriggeredRows[parseInt(cb.dataset.idx, 10)];
+                if (r) selected.push(r);
+            }
+        });
+        if (!selected.length) {
+            window.showGlobalToast('Select at least one stock to export', 'warning');
+            return;
+        }
+
+        const CHUNK_SIZE = 6; // 6 stocks x 3 legs = 18 orders (< 20-order Kite basket cap)
+        const totalParts = Math.ceil(selected.length / CHUNK_SIZE);
+        const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+
+        for (let part = 0; part < totalParts; part++) {
+            const chunk = selected.slice(part * CHUNK_SIZE, (part + 1) * CHUNK_SIZE);
+            const items = [];
+            chunk.forEach(r => {
+                items.push(buildZerodhaCncItem(r.zerodha_symbol, 'BUY', r.qty, r.cmp, 'MARKET', 0));
+                items.push(buildZerodhaCncItem(r.zerodha_symbol, 'SELL', r.qty, r.sl, 'SL', r.sl));
+                items.push(buildZerodhaCncItem(r.zerodha_symbol, 'SELL', r.qty, r.tp, 'LIMIT', 0));
+            });
+            const suffix = totalParts > 1 ? `_part${part + 1}` : '';
+            downloadJsonFile(items, `zerodha_cnc_dip_basket${suffix}_${ts}.json`);
+        }
+
+        window.showGlobalToast(`Exported ${selected.length} CNC stocks (${totalParts} basket file${totalParts > 1 ? 's' : ''}) for Zerodha Kite`, 'success');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (window.lucide) lucide.createIcons();
+    });
+</script>
+{% endblock %}

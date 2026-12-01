@@ -22,6 +22,10 @@ def bot_after_hours_page():
 def bot_swing_page():
     return render_template('bot_swing.html')
 
+@views_bp.route('/cnc-dip')
+def cnc_dip_page():
+    return render_template('cnc_dip.html')
+
 @views_bp.route('/scanner')
 @views_bp.route('/stock-scanner')
 @views_bp.route('/screener')
