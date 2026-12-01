@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 
-{% block title %}CNC Dip Desk | ALGO-TRADE Pro{% endblock %}
+{% block title %}CNC / MTF Dip Desk | ALGO-TRADE Pro{% endblock %}
 
 {% block content %}
 <div style="display: flex; flex-direction: column; gap: 16px;">
-    <!-- Header & Config Card -->
+    <!-- Header & Risk Guard Controls -->
     <section class="card-pro" style="padding: 20px;">
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px;">
             <div>
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <i data-lucide="trending-down" style="width: 20px; height: 20px; color: var(--accent);"></i>
-                    <h1 style="font-size: 18px; font-weight: 800; margin: 0;">CNC Dip Desk — 4-Rule Low-Volume Pullback</h1>
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <i data-lucide="shield-check" style="width: 20px; height: 20px; color: var(--profit);"></i>
+                    <h1 style="font-size: 18px; font-weight: 800; margin: 0;">Dip Desk — Loss-Minimized Pullback Scanner</h1>
                     <span class="delta-chip" id="cnc-nifty-regime" style="background: var(--bg-elevated); color: var(--text-muted);">NIFTY 50: Pending Scan</span>
                 </div>
                 <p style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">
-                    Scans NIFTY 200 for <strong>Close &gt; 20 SMA &gt; 50 SMA</strong>, <strong>Day &le; -1.0%</strong>, and <strong>Volume &lt; 20D Avg</strong> — exports 3-leg <strong>CNC</strong> orders directly to Zerodha Kite Baskets.
+                    Filters for <strong>Stage-2 Trend (Close &gt; 20 &gt; 50 &gt; 200 SMA)</strong>, <strong>RSI 38–65</strong>, <strong>Day &le; -1%</strong>, and <strong>RVOL &lt; 1.0x</strong> — ranked by Safety Score to avoid falling knives.
                 </p>
             </div>
 
@@ -25,14 +25,23 @@
                 </button>
                 <button type="button" id="cnc-export-zerodha-btn" class="pro-btn" onclick="exportCncZerodhaBasket()" style="border-color: rgba(245, 158, 11, 0.55); color: var(--warn); font-weight: 700;" disabled>
                     <i data-lucide="shopping-basket" style="width: 15px; height: 15px;"></i>
-                    <span>Zerodha CNC Basket (.json)</span>
+                    <span id="cnc-export-label">Zerodha CNC Basket (.json)</span>
                 </button>
             </div>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px;">
             <div>
-                <label class="ticket-field-label" for="cnc-cap-input">Capital / Trade (₹)</label>
+                <label class="ticket-field-label" for="cnc-mode-select">Product &amp; Leverage</label>
+                <select id="cnc-mode-select" class="pro-input" onchange="onCncModeChange()">
+                    <option value="CNC:1" selected>CNC (1x Delivery — Safest)</option>
+                    <option value="MTF:2">MTF (2x Leverage)</option>
+                    <option value="MTF:3">MTF (3x Leverage)</option>
+                    <option value="MTF:5">MTF (5x High Risk)</option>
+                </select>
+            </div>
+            <div>
+                <label class="ticket-field-label" for="cnc-cap-input">Your Cash / Trade (₹)</label>
                 <input type="number" id="cnc-cap-input" class="pro-input tabular-num" value="15000" min="1000" step="1000">
             </div>
             <div>
@@ -48,13 +57,30 @@
                 <input type="number" id="cnc-sl-input" class="pro-input tabular-num" value="3.0" min="0.5" step="0.5">
             </div>
         </div>
+
+        <!-- Loss-Minimization Guardrails Bar -->
+        <div style="margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-ctrl); background: var(--bg-elevated); border: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px;">
+            <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center;">
+                <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <input type="checkbox" id="cnc-strict-200-cb" checked>
+                    <span><strong>200 SMA + RSI (38–65) Guard</strong></span>
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <input type="checkbox" id="cnc-nifty-guard-cb" checked>
+                    <span><strong>Pause Export if NIFTY &lt; 50 SMA</strong></span>
+                </label>
+            </div>
+            <div class="tabular-num" id="cnc-risk-summary" style="color: var(--text-muted);">
+                Selected Risk: <strong>₹0.00</strong> max loss at SL
+            </div>
+        </div>
     </section>
 
     <!-- Triggered Today Table -->
     <section class="card-pro" style="overflow: hidden;">
         <div style="padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
             <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="font-size: 14px; font-weight: 700;">Triggered Today (Ready for Zerodha CNC Basket)</span>
+                <span style="font-size: 14px; font-weight: 700;">Triggered Today (Ranked by Safety Score)</span>
                 <span class="delta-chip" id="cnc-triggered-count" style="background: var(--accent-soft); color: var(--accent);">0</span>
             </div>
             <div style="display: flex; gap: 8px;">
@@ -70,20 +96,21 @@
                     <tr>
                         <th style="width: 36px;"><input type="checkbox" id="cnc-select-all-cb" onchange="toggleSelectAllCnc(this.checked)"></th>
                         <th>Stock</th>
+                        <th class="num">Safety</th>
                         <th class="num">CMP</th>
                         <th class="num">Day %</th>
                         <th class="num">RVOL</th>
-                        <th class="num">20 SMA</th>
+                        <th class="num">RSI(14)</th>
                         <th class="num">Qty</th>
-                        <th class="num">SL (-3%)</th>
-                        <th class="num">Target (+5%)</th>
-                        <th class="num">Order Value</th>
+                        <th class="num">SL</th>
+                        <th class="num">Target</th>
+                        <th class="num">Max Risk</th>
                         <th class="num">Action</th>
                     </tr>
                 </thead>
                 <tbody id="cnc-triggered-tbody">
                     <tr>
-                        <td colspan="11" style="text-align: center; padding: 32px; color: var(--text-muted);">Click <strong>Scan NIFTY 200</strong> to find live 4-Rule Low-Volume Pullback stocks.</td>
+                        <td colspan="12" style="text-align: center; padding: 32px; color: var(--text-muted);">Click <strong>Scan NIFTY 200</strong> to find loss-minimized pullback setups.</td>
                     </tr>
                 </tbody>
             </table>
@@ -94,7 +121,7 @@
     <section class="card-pro" style="overflow: hidden;">
         <div style="padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between;">
             <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="font-size: 14px; font-weight: 700;">Watchlist Ready (Close &gt; 20 SMA &gt; 50 SMA, Low Vol, Near 20 SMA)</span>
+                <span style="font-size: 14px; font-weight: 700;">Watchlist Ready (Stage-2 Uptrend, Low Vol, Near 20 SMA)</span>
                 <span class="delta-chip" id="cnc-watchlist-count" style="background: var(--bg-elevated); color: var(--text-muted);">0</span>
             </div>
         </div>
@@ -104,17 +131,19 @@
                 <thead>
                     <tr>
                         <th>Stock</th>
+                        <th class="num">Safety</th>
                         <th class="num">CMP</th>
                         <th class="num">Day %</th>
                         <th class="num">RVOL</th>
+                        <th class="num">RSI(14)</th>
                         <th class="num">Dist to 20 SMA</th>
-                        <th class="num">SL (-3%)</th>
-                        <th class="num">Target (+5%)</th>
+                        <th class="num">SL</th>
+                        <th class="num">Target</th>
                     </tr>
                 </thead>
                 <tbody id="cnc-watchlist-tbody">
                     <tr>
-                        <td colspan="7" style="text-align: center; padding: 24px; color: var(--text-muted);">Run scan to populate watchlist.</td>
+                        <td colspan="9" style="text-align: center; padding: 24px; color: var(--text-muted);">Run scan to populate watchlist.</td>
                     </tr>
                 </tbody>
             </table>
@@ -124,12 +153,47 @@
 
 <script>
     let cncTriggeredRows = [];
+    let currentNiftyBullish = true;
+
+    function getSelectedMode() {
+        const raw = (document.getElementById('cnc-mode-select')?.value || 'CNC:1').split(':');
+        return { product: raw[0] || 'CNC', leverage: parseFloat(raw[1] || '1') };
+    }
+
+    function onCncModeChange() {
+        const { product, leverage } = getSelectedMode();
+        const label = document.getElementById('cnc-export-label');
+        if (label) {
+            label.textContent = `Zerodha ${product}${leverage > 1 ? ' ' + leverage + 'x' : ''} Basket (.json)`;
+        }
+        updateSelectedRiskSummary();
+    }
+
+    function updateSelectedRiskSummary() {
+        const el = document.getElementById('cnc-risk-summary');
+        if (!el) return;
+        let totalRisk = 0;
+        let totalGain = 0;
+        let count = 0;
+        document.querySelectorAll('.cnc-row-cb:checked').forEach(cb => {
+            const r = cncTriggeredRows[parseInt(cb.dataset.idx, 10)];
+            if (r) {
+                totalRisk += Number(r.max_loss_rs || 0);
+                totalGain += Number(r.max_gain_rs || 0);
+                count++;
+            }
+        });
+        const { product } = getSelectedMode();
+        const mtfNote = product === 'MTF' ? ' · Keep <=15d hold to limit MTF interest' : '';
+        el.innerHTML = `Selected (${count}): <strong class="val-loss">-${window.formatINR(totalRisk)}</strong> max loss · <strong class="val-profit">+${window.formatINR(totalGain)}</strong> target${mtfNote}`;
+    }
 
     function buildZerodhaCncItem(zSym, side, qty, price, orderType = 'LIMIT', triggerPrice = 0) {
         const cleanSym = (zSym || '').replace('.NS', '').replace('.BO', '').trim().toUpperCase();
         const numQty = Math.max(1, parseInt(qty, 10) || 1);
         const numPrice = Math.round(parseFloat(price || 0));
         const numTrig = Math.round(parseFloat(triggerPrice || 0));
+        const { product } = getSelectedMode();
 
         return {
             id: Date.now() + Math.floor(Math.random() * 100000),
@@ -149,7 +213,7 @@
             params: {
                 variety: "regular",
                 transactionType: side === 'SELL' ? 'SELL' : 'BUY',
-                product: "CNC",
+                product: product,
                 orderType: orderType,
                 quantity: numQty,
                 price: orderType === 'MARKET' ? 0 : numPrice,
@@ -158,7 +222,7 @@
                 validity: "DAY",
                 validityTTL: 1,
                 gtt: null,
-                tags: ["CNC_DIP_4RULE"]
+                tags: ["DIP_DESK_SAFE"]
             }
         };
     }
@@ -169,8 +233,11 @@
         btn.querySelector('span').textContent = 'Scanning 200 NSE Stocks...';
 
         try {
+            const { leverage } = getSelectedMode();
             const payload = {
                 capital_per_trade: parseFloat(document.getElementById('cnc-cap-input').value || '15000'),
+                leverage: leverage,
+                strict_200: document.getElementById('cnc-strict-200-cb')?.checked ?? true,
                 dip_pct: parseFloat(document.getElementById('cnc-dip-input').value || '-1.0'),
                 tp_pct: parseFloat(document.getElementById('cnc-tp-input').value || '5.0'),
                 sl_pct: parseFloat(document.getElementById('cnc-sl-input').value || '3.0')
@@ -186,19 +253,21 @@
                 return;
             }
 
+            currentNiftyBullish = Boolean(data.nifty_bullish);
             const regimeEl = document.getElementById('cnc-nifty-regime');
             if (regimeEl) {
-                regimeEl.textContent = data.nifty_bullish
+                regimeEl.textContent = currentNiftyBullish
                     ? `NIFTY ${data.nifty_cmp} · Above 50 SMA (Bullish)`
-                    : `NIFTY ${data.nifty_cmp} · Below 50 SMA (Caution)`;
-                regimeEl.style.background = data.nifty_bullish ? 'var(--profit-soft)' : 'var(--warn-soft)';
-                regimeEl.style.color = data.nifty_bullish ? 'var(--profit)' : 'var(--warn)';
+                    : `NIFTY ${data.nifty_cmp} · Below 50 SMA (Downtrend Caution)`;
+                regimeEl.style.background = currentNiftyBullish ? 'var(--profit-soft)' : 'var(--loss-soft)';
+                regimeEl.style.color = currentNiftyBullish ? 'var(--profit)' : 'var(--loss)';
             }
 
             cncTriggeredRows = data.triggered || [];
             renderTriggeredRows();
             renderWatchlistRows(data.watchlist || []);
-            window.showGlobalToast(`Scanned ${data.scanned_count} NSE stocks: ${cncTriggeredRows.length} triggered`, 'success');
+            updateSelectedRiskSummary();
+            window.showGlobalToast(`Scanned ${data.scanned_count} NSE stocks: ${cncTriggeredRows.length} safe setups`, 'success');
         } catch (err) {
             window.showGlobalToast('Scan error: ' + err.message, 'error');
         } finally {
@@ -215,22 +284,23 @@
         if (exportBtn) exportBtn.disabled = cncTriggeredRows.length === 0;
 
         if (!cncTriggeredRows.length) {
-            tbody.innerHTML = `<tr><td colspan="11" style="text-align: center; padding: 28px; color: var(--text-muted);">No stocks met all 4 rules today. Check Watchlist Ready below.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="12" style="text-align: center; padding: 28px; color: var(--text-muted);">No stocks met all safety &amp; pullback rules today.</td></tr>`;
             return;
         }
 
         tbody.innerHTML = cncTriggeredRows.map((r, idx) => `
             <tr>
-                <td data-label="Select"><input type="checkbox" class="cnc-row-cb" data-idx="${idx}" ${idx < 4 ? 'checked' : ''}></td>
+                <td data-label="Select"><input type="checkbox" class="cnc-row-cb" data-idx="${idx}" ${idx < 4 ? 'checked' : ''} onchange="updateSelectedRiskSummary()"></td>
                 <td data-label="Stock"><a href="/?symbol=${encodeURIComponent(r.symbol)}" style="color: var(--accent); font-family: var(--font-mono); font-weight: 700; text-decoration: none;">${r.zerodha_symbol}</a></td>
+                <td data-label="Safety" class="num"><span class="delta-chip">${r.safety_score}/100</span></td>
                 <td data-label="CMP" class="num">${window.formatINR(r.cmp)}</td>
                 <td data-label="Day %" class="num val-loss">${window.formatSignedPct(r.day_pct)}</td>
                 <td data-label="RVOL" class="num">${Number(r.rvol).toFixed(2)}x</td>
-                <td data-label="20 SMA" class="num">${window.formatINR(r.sma20)}</td>
+                <td data-label="RSI(14)" class="num">${r.rsi14}</td>
                 <td data-label="Qty" class="num">${r.qty}</td>
                 <td data-label="SL" class="num val-loss">${window.formatINR(r.sl)}</td>
                 <td data-label="Target" class="num val-profit">${window.formatINR(r.tp)}</td>
-                <td data-label="Order Value" class="num">${window.formatINR(r.order_value)}</td>
+                <td data-label="Max Risk" class="num val-loss">-${window.formatINR(r.max_loss_rs)}</td>
                 <td data-label="Action" class="num">
                     <button type="button" class="pro-btn" style="padding: 4px 10px; font-size: 11px;" onclick="downloadSingleCncBasket(${idx})">Kite .json</button>
                 </td>
@@ -243,15 +313,17 @@
         const countEl = document.getElementById('cnc-watchlist-count');
         if (countEl) countEl.textContent = rows.length;
         if (!rows.length) {
-            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 24px; color: var(--text-muted);">No watchlist candidates found.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; padding: 24px; color: var(--text-muted);">No watchlist candidates found.</td></tr>`;
             return;
         }
         tbody.innerHTML = rows.map(r => `
             <tr>
                 <td data-label="Stock"><a href="/?symbol=${encodeURIComponent(r.symbol)}" style="color: var(--accent); font-family: var(--font-mono); font-weight: 700; text-decoration: none;">${r.zerodha_symbol}</a></td>
+                <td data-label="Safety" class="num">${r.safety_score}/100</td>
                 <td data-label="CMP" class="num">${window.formatINR(r.cmp)}</td>
                 <td data-label="Day %" class="num ${r.day_pct < 0 ? 'val-loss' : 'val-profit'}">${window.formatSignedPct(r.day_pct)}</td>
                 <td data-label="RVOL" class="num">${Number(r.rvol).toFixed(2)}x</td>
+                <td data-label="RSI(14)" class="num">${r.rsi14}</td>
                 <td data-label="Dist 20 SMA" class="num">${window.formatSignedPct(r.dist_sma20_pct)}</td>
                 <td data-label="SL" class="num val-loss">${window.formatINR(r.sl)}</td>
                 <td data-label="Target" class="num val-profit">${window.formatINR(r.tp)}</td>
@@ -263,10 +335,12 @@
         document.querySelectorAll('.cnc-row-cb').forEach(cb => { cb.checked = checked; });
         const topCb = document.getElementById('cnc-select-all-cb');
         if (topCb) topCb.checked = checked;
+        updateSelectedRiskSummary();
     }
 
     function selectTopNCnc(n) {
         document.querySelectorAll('.cnc-row-cb').forEach((cb, i) => { cb.checked = i < n; });
+        updateSelectedRiskSummary();
     }
 
     function downloadJsonFile(items, filename) {
@@ -282,18 +356,27 @@
     }
 
     function downloadSingleCncBasket(idx) {
+        if (!currentNiftyBullish && document.getElementById('cnc-nifty-guard-cb')?.checked) {
+            window.showGlobalToast('Blocked by NIFTY < 50 SMA Guard (uncheck guard to override)', 'warning');
+            return;
+        }
         const r = cncTriggeredRows[idx];
         if (!r) return;
+        const { product } = getSelectedMode();
         const items = [
             buildZerodhaCncItem(r.zerodha_symbol, 'BUY', r.qty, r.cmp, 'MARKET', 0),
             buildZerodhaCncItem(r.zerodha_symbol, 'SELL', r.qty, r.sl, 'SL', r.sl),
             buildZerodhaCncItem(r.zerodha_symbol, 'SELL', r.qty, r.tp, 'LIMIT', 0)
         ];
-        downloadJsonFile(items, `zerodha_cnc_${r.zerodha_symbol}_3legs.json`);
-        window.showGlobalToast(`Downloaded 3-leg CNC basket for ${r.zerodha_symbol}`, 'success');
+        downloadJsonFile(items, `zerodha_${product.toLowerCase()}_${r.zerodha_symbol}_3legs.json`);
+        window.showGlobalToast(`Downloaded 3-leg ${product} basket for ${r.zerodha_symbol}`, 'success');
     }
 
     function exportCncZerodhaBasket() {
+        if (!currentNiftyBullish && document.getElementById('cnc-nifty-guard-cb')?.checked) {
+            window.showGlobalToast('Blocked by NIFTY < 50 SMA Guard (uncheck guard to override)', 'warning');
+            return;
+        }
         const selected = [];
         document.querySelectorAll('.cnc-row-cb').forEach(cb => {
             if (cb.checked) {
@@ -306,7 +389,8 @@
             return;
         }
 
-        const CHUNK_SIZE = 6; // 6 stocks x 3 legs = 18 orders (< 20-order Kite basket cap)
+        const { product } = getSelectedMode();
+        const CHUNK_SIZE = 6;
         const totalParts = Math.ceil(selected.length / CHUNK_SIZE);
         const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 
@@ -319,13 +403,14 @@
                 items.push(buildZerodhaCncItem(r.zerodha_symbol, 'SELL', r.qty, r.tp, 'LIMIT', 0));
             });
             const suffix = totalParts > 1 ? `_part${part + 1}` : '';
-            downloadJsonFile(items, `zerodha_cnc_dip_basket${suffix}_${ts}.json`);
+            downloadJsonFile(items, `zerodha_${product.toLowerCase()}_dip_basket${suffix}_${ts}.json`);
         }
 
-        window.showGlobalToast(`Exported ${selected.length} CNC stocks (${totalParts} basket file${totalParts > 1 ? 's' : ''}) for Zerodha Kite`, 'success');
+        window.showGlobalToast(`Exported ${selected.length} ${product} stocks (${totalParts} basket file${totalParts > 1 ? 's' : ''})`, 'success');
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+        onCncModeChange();
         if (window.lucide) lucide.createIcons();
     });
 </script>

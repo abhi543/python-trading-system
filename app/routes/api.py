@@ -2427,7 +2427,7 @@ def download_sample_csv():
 
 @api_bp.route('/cnc-dip/scan', methods=['GET', 'POST'])
 def scan_cnc_dip():
-    """Scans NIFTY 200 for 4-Rule Low-Volume Pullback CNC setups (Close > 20 SMA > 50 SMA, Day <= -1%, Vol < 20D Avg)."""
+    """Scans NIFTY 200 for Loss-Minimized 4-Rule Low-Volume Pullback setups (Close > 20 > 50 > 200 SMA, RSI 38-65, Day <= -1%, Vol < 20D Avg)."""
     try:
         from concurrent.futures import ThreadPoolExecutor, as_completed
         from app.models.trading import NIFTY_50_DEFAULT, NIFTY_200_DEFAULT
@@ -2438,6 +2438,8 @@ def scan_cnc_dip():
         tp_pct = float(body.get("tp_pct", 5.0))
         sl_pct = float(body.get("sl_pct", 3.0))
         capital_per_trade = max(1000.0, float(body.get("capital_per_trade", 15000.0)))
+        leverage = max(1.0, min(5.0, float(body.get("leverage", 1.0))))
+        strict_200 = bool(body.get("strict_200", True))
 
         skip_syms = {"GUJGASLTD.NS", "L&TFH.NS", "GMRINFRA.NS", "LTIM.NS", "TATAMOTORS.NS", "ZOMATO.NS"}
         aliases = {"ICICIPRULI": "ICICILIFE"}
@@ -2452,24 +2454,54 @@ def scan_cnc_dip():
             nifty_bullish = nifty_cmp >= nifty_sma50
 
         def eval_sym(sym):
-            df = MarketDataService.get_historical_dataframe(sym, period="6mo", interval="1d")
-            if df is None or len(df) < 55:
+            df = MarketDataService.get_historical_dataframe(sym, period="1y", interval="1d")
+            if df is None or len(df) < 60:
                 return None
             close = df["Close"].astype(float)
             vol = df["Volume"].astype(float)
             sma20 = float(close.rolling(20).mean().iloc[-1])
             sma50 = float(close.rolling(50).mean().iloc[-1])
+            sma200 = float(close.rolling(200, min_periods=120).mean().iloc[-1]) if len(close) >= 120 else sma50
             vol20 = float(vol.rolling(20).mean().iloc[-1])
+
+            # RSI(14)
+            delta = close.diff()
+            gain = delta.clip(lower=0).rolling(14).mean()
+            loss = (-delta.clip(upper=0)).rolling(14).mean()
+            rs = float(gain.iloc[-1]) / max(1e-9, float(loss.iloc[-1]))
+            rsi14 = round(100.0 - (100.0 / (1.0 + rs)), 1)
+
             cmp = float(close.iloc[-1])
             prev_c = float(close.iloc[-2])
             curr_v = float(vol.iloc[-1])
             day_pct = ((cmp - prev_c) / prev_c) * 100.0
             rvol = (curr_v / vol20) if vol20 > 0 else 1.0
-            if not (cmp > sma20 > sma50):
+
+            # Loss-minimizing Stage-2 trend check
+            trend_ok = (cmp > sma20 > sma50) and ((not strict_200) or (sma50 > sma200 and cmp > sma200))
+            if not trend_ok:
                 return None
+            if strict_200 and not (38.0 <= rsi14 <= 65.0):
+                return None
+
+            # Safety Score (0-100): rewards dry-up volume, proximity to 20 SMA support, and healthy RSI
+            dist_20 = ((cmp - sma20) / sma20) * 100.0
+            vol_pts = max(0, min(40, int((1.0 - rvol) * 50)))
+            support_pts = 30 if 0.0 <= dist_20 <= 3.0 else (20 if dist_20 <= 5.0 else 10)
+            rsi_pts = 20 if 42.0 <= rsi14 <= 56.0 else 12
+            ma_pts = 10 if (cmp > sma20 > sma50 > sma200) else 5
+            safety_score = int(vol_pts + support_pts + rsi_pts + ma_pts)
+
             clean = sym.replace(".NS", "").replace(".BO", "").upper()
             z_sym = aliases.get(clean, clean)
-            qty = max(1, int(capital_per_trade // cmp))
+            pos_val = capital_per_trade * leverage
+            qty = max(1, int(pos_val // cmp))
+            sl = float(round(cmp * (1.0 - sl_pct / 100.0)))
+            tp = float(round(cmp * (1.0 + tp_pct / 100.0)))
+            actual_val = round(qty * cmp, 2)
+            max_loss_rs = round(qty * max(0.0, cmp - sl), 2)
+            max_gain_rs = round(qty * max(0.0, tp - cmp), 2)
+
             return {
                 "symbol": sym,
                 "display_symbol": clean,
@@ -2477,13 +2509,17 @@ def scan_cnc_dip():
                 "cmp": round(cmp, 2),
                 "day_pct": round(day_pct, 2),
                 "rvol": round(rvol, 2),
+                "rsi14": rsi14,
+                "safety_score": safety_score,
                 "sma20": round(sma20, 2),
                 "sma50": round(sma50, 2),
                 "qty": qty,
-                "sl": float(round(cmp * (1.0 - sl_pct / 100.0))),
-                "tp": float(round(cmp * (1.0 + tp_pct / 100.0))),
-                "order_value": round(qty * cmp, 2),
-                "dist_sma20_pct": round(((cmp - sma20) / sma20) * 100.0, 2)
+                "sl": sl,
+                "tp": tp,
+                "order_value": actual_val,
+                "max_loss_rs": max_loss_rs,
+                "max_gain_rs": max_gain_rs,
+                "dist_sma20_pct": round(dist_20, 2)
             }
 
         triggered = []
@@ -2502,7 +2538,7 @@ def scan_cnc_dip():
                 except Exception:
                     pass
 
-        triggered.sort(key=lambda x: x["rvol"])
+        triggered.sort(key=lambda x: (x["safety_score"], -x["rvol"]), reverse=True)
         watchlist.sort(key=lambda x: x["dist_sma20_pct"])
         return jsonify({
             "success": True,
