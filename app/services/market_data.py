@@ -110,6 +110,32 @@ class MarketDataService:
         }
 
     @staticmethod
+    def get_historical_dataframe(symbol: str, period: str = "1y", interval: str = "1d"):
+        """Fetches OHLCV DataFrame using Yahoo Chart API (Vercel-safe, no yfinance required)."""
+        import pandas as pd
+        chart_res, _ = MarketDataService._fetch_chart_data(symbol, interval=interval, range_val=period)
+        if not chart_res:
+            return None
+        quotes = chart_res.get('indicators', {}).get('quote', [{}])[0]
+        raw_closes = quotes.get('close', [])
+        raw_highs = quotes.get('high', [])
+        raw_lows = quotes.get('low', [])
+        raw_opens = quotes.get('open', [])
+        raw_vols = quotes.get('volume', [])
+        rows = []
+        for i, c in enumerate(raw_closes):
+            if c is None:
+                continue
+            rows.append({
+                "Open": float(raw_opens[i]) if i < len(raw_opens) and raw_opens[i] is not None else float(c),
+                "High": float(raw_highs[i]) if i < len(raw_highs) and raw_highs[i] is not None else float(c),
+                "Low": float(raw_lows[i]) if i < len(raw_lows) and raw_lows[i] is not None else float(c),
+                "Close": float(c),
+                "Volume": float(raw_vols[i]) if i < len(raw_vols) and raw_vols[i] is not None else 0.0,
+            })
+        return pd.DataFrame(rows) if rows else None
+
+    @staticmethod
     def get_stock_analysis_data(symbol: str) -> dict:
         """Fetches quote, 1y historical bars, 200 EMA, volume ratio, and ATR-14 in a single fast call"""
         chart_res, resolved_symbol = MarketDataService._fetch_chart_data(symbol, interval="1d", range_val="1y")
