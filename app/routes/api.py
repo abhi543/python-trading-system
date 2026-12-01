@@ -2440,6 +2440,7 @@ def scan_cnc_dip():
         capital_per_trade = max(1000.0, float(body.get("capital_per_trade", 15000.0)))
         leverage = max(1.0, min(5.0, float(body.get("leverage", 1.0))))
         strict_200 = bool(body.get("strict_200", True))
+        bounce_confirm = bool(body.get("bounce_confirm", True))
 
         skip_syms = {"GUJGASLTD.NS", "L&TFH.NS", "GMRINFRA.NS", "LTIM.NS", "TATAMOTORS.NS", "ZOMATO.NS"}
         aliases = {"ICICIPRULI": "ICICILIFE"}
@@ -2473,9 +2474,13 @@ def scan_cnc_dip():
 
             cmp = float(close.iloc[-1])
             prev_c = float(close.iloc[-2])
+            prev2_c = float(close.iloc[-3])
             curr_v = float(vol.iloc[-1])
+            prev_v = float(vol.iloc[-2])
             day_pct = ((cmp - prev_c) / prev_c) * 100.0
+            prev_day_pct = ((prev_c - prev2_c) / prev2_c) * 100.0
             rvol = (curr_v / vol20) if vol20 > 0 else 1.0
+            prev_rvol = (prev_v / vol20) if vol20 > 0 else 1.0
 
             # Loss-minimizing Stage-2 trend check
             trend_ok = (cmp > sma20 > sma50) and ((not strict_200) or (sma50 > sma200 and cmp > sma200))
@@ -2508,7 +2513,9 @@ def scan_cnc_dip():
                 "zerodha_symbol": z_sym,
                 "cmp": round(cmp, 2),
                 "day_pct": round(day_pct, 2),
+                "prev_day_pct": round(prev_day_pct, 2),
                 "rvol": round(rvol, 2),
+                "prev_rvol": round(prev_rvol, 2),
                 "rsi14": rsi14,
                 "safety_score": safety_score,
                 "sma20": round(sma20, 2),
@@ -2531,10 +2538,16 @@ def scan_cnc_dip():
                     row = fut.result()
                     if not row:
                         continue
-                    if row["day_pct"] <= dip_pct and row["rvol"] < 1.0:
-                        triggered.append(row)
-                    elif dip_pct < row["day_pct"] <= 0.25 and row["rvol"] < 1.0:
-                        watchlist.append(row)
+                    if bounce_confirm:
+                        if row["prev_day_pct"] <= dip_pct and row["prev_rvol"] < 1.0 and row["day_pct"] >= 0.3:
+                            triggered.append(row)
+                        elif row["day_pct"] <= dip_pct and row["rvol"] < 1.0:
+                            watchlist.append(row)
+                    else:
+                        if row["day_pct"] <= dip_pct and row["rvol"] < 1.0:
+                            triggered.append(row)
+                        elif dip_pct < row["day_pct"] <= 0.25 and row["rvol"] < 1.0:
+                            watchlist.append(row)
                 except Exception:
                     pass
 

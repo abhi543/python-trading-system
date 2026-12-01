@@ -62,6 +62,10 @@
         <div style="margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-ctrl); background: var(--bg-elevated); border: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px;">
             <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center;">
                 <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <input type="checkbox" id="cnc-bounce-confirm-cb" checked>
+                    <span><strong>Green Bounce Confirmation (&ge; +0.3% after -1% dip)</strong></span>
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
                     <input type="checkbox" id="cnc-strict-200-cb" checked>
                     <span><strong>200 SMA + RSI (38–65) Guard</strong></span>
                 </label>
@@ -237,6 +241,7 @@
             const payload = {
                 capital_per_trade: parseFloat(document.getElementById('cnc-cap-input').value || '15000'),
                 leverage: leverage,
+                bounce_confirm: document.getElementById('cnc-bounce-confirm-cb')?.checked ?? true,
                 strict_200: document.getElementById('cnc-strict-200-cb')?.checked ?? true,
                 dip_pct: parseFloat(document.getElementById('cnc-dip-input').value || '-1.0'),
                 tp_pct: parseFloat(document.getElementById('cnc-tp-input').value || '5.0'),
@@ -294,7 +299,7 @@
                 <td data-label="Stock"><a href="/?symbol=${encodeURIComponent(r.symbol)}" style="color: var(--accent); font-family: var(--font-mono); font-weight: 700; text-decoration: none;">${r.zerodha_symbol}</a></td>
                 <td data-label="Safety" class="num"><span class="delta-chip">${r.safety_score}/100</span></td>
                 <td data-label="CMP" class="num">${window.formatINR(r.cmp)}</td>
-                <td data-label="Day %" class="num val-loss">${window.formatSignedPct(r.day_pct)}</td>
+                <td data-label="Day %" class="num ${r.day_pct >= 0 ? 'val-profit' : 'val-loss'}">${window.formatSignedPct(r.day_pct)}</td>
                 <td data-label="RVOL" class="num">${Number(r.rvol).toFixed(2)}x</td>
                 <td data-label="RSI(14)" class="num">${r.rsi14}</td>
                 <td data-label="Qty" class="num">${r.qty}</td>
