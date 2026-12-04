@@ -388,12 +388,7 @@ class AutoTradingBot:
         market_open = is_nse_market_open()
         alpha_open = is_alpha_trading_hours()
         if self.name == "ALPHA":
-            if alpha_open and not getattr(self, "manual_stopped", False) and not is_active:
-                self.is_running = True
-                is_active = True
-                self.session_status = "RUNNING"
-                self.add_log("☀️ [AUTO-SCHEDULE] Market Open (09:15–15:00 IST): ALPHA auto-started!", "SUCCESS")
-            elif not alpha_open and is_active:
+            if not alpha_open and is_active:
                 self.is_running = False
                 is_active = False
                 self.session_status = "MARKET_CLOSED_PAUSED"

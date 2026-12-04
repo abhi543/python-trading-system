@@ -2111,22 +2111,17 @@
         updateConfigSummaryRibbon();
         fetchBotOverview();
 
-        const manualStopped = localStorage.getItem('nifty_bot_manual_stop') === 'true';
         const savedState = localStorage.getItem('nifty_bot_active') === 'true';
-        if (isOpen && !manualStopped) {
-            setBotActiveState(true, false);
-            localStorage.setItem('nifty_bot_manual_stop', 'false');
-            botSession.status = 'RUNNING';
-            tickBotNow();
-        } else if (!isOpen) {
+        if (!isOpen) {
             setBotActiveState(false, false);
             botSession.status = 'STOPPED';
-            localStorage.removeItem('nifty_bot_manual_stop'); // Reset manual stop flag overnight for next market day
+            localStorage.removeItem('nifty_bot_manual_stop');
         } else if (savedState) {
             setBotActiveState(true, false);
             localStorage.setItem('nifty_bot_manual_stop', 'false');
             botSession.status = 'RUNNING';
         } else {
+            setBotActiveState(false, false);
             botSession.status = 'STOPPED';
         }
         renderBotSessionReport();
