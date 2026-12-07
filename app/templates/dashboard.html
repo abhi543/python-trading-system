@@ -839,7 +839,7 @@
             const q = await res.json();
             if (!q || q.error) return;
             currentLTP = Number(q.price || q.ltp || 0);
-            const chgPct = Number(q.change_pct || q.changePercent || 0);
+            const chgPct = Number(q.percent_change ?? q.change_pct ?? q.changePercent ?? 0);
 
             document.getElementById('chart-ltp').textContent = window.formatINR(currentLTP);
             const chip = document.getElementById('chart-change-chip');
@@ -1029,7 +1029,7 @@
             const sym = pos.symbol;
             const qty = Number(pos.quantity || pos.qty || 0);
             const side = pos.side || (qty >= 0 ? 'LONG' : 'SHORT');
-            const entry = Number(pos.avg_price || pos.entry_price || 0);
+            const entry = Number(pos.average_price ?? pos.avg_price ?? pos.entry_price ?? 0);
             const ltp = Number(pos.current_price || pos.ltp || entry);
             const pnl = Number(pos.unrealized_pnl ?? ((ltp - entry) * qty));
             const exitSide = side === 'SHORT' || qty < 0 ? 'BUY' : 'SELL';

@@ -3,7 +3,7 @@ import json
 import threading
 import time
 import concurrent.futures
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 import pandas as pd
 import numpy as np
 
@@ -40,7 +40,7 @@ def _load_persistent_bot_state(filename="trading_bot_state.json") -> dict:
 _price_drift_state = {}
 
 def is_nse_market_open() -> bool:
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timezone, timedelta, timezone, timedelta
     now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
     # Check weekday (0 = Monday, 4 = Friday, 5 = Saturday, 6 = Sunday)
     if now_ist.weekday() >= 5:
@@ -51,7 +51,7 @@ def is_nse_market_open() -> bool:
 
 def is_alpha_trading_hours() -> bool:
     """Returns True only during Alpha's active trading window: Mon-Fri 09:15 AM to 03:00 PM IST"""
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timezone, timedelta, timezone, timedelta
     now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
     if now_ist.weekday() >= 5:
         return False
@@ -61,7 +61,7 @@ def is_alpha_trading_hours() -> bool:
 
 def is_intraday_squareoff_time() -> bool:
     """Returns True if current IST time is 15:00 (3:00 PM) or later (Alpha 3:00 PM auto-squareoff cutoff)"""
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timezone, timedelta, timezone, timedelta
     now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
     if now_ist.weekday() >= 5:
         return True
@@ -638,7 +638,7 @@ class AutoTradingBot:
         1-2-3 Reversal, and RSI Extreme. Dynamically weights setups based on market hour & NIFTY regime,
         and executes only the single highest-conviction setup (A+ Grade).
         """
-        from datetime import datetime, timezone, timedelta
+        from datetime import datetime, timezone, timedelta, timezone, timedelta
         now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
         curr_mins = now_ist.hour * 60 + now_ist.minute
         # 09:15 = 555, 10:30 = 630, 14:00 = 840, 15:00 = 900

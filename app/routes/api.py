@@ -1,3 +1,6 @@
+import os
+import json
+from datetime import datetime
 from flask import Blueprint, request, jsonify
 from app import db
 from app.models.trading import (
@@ -239,7 +242,7 @@ def sync_closed_trades_from_client(client_closed_trades):
                     side=ct.get("side", "SELL"),
                     quantity=float(ct.get("quantity", 0)),
                     price=float(ct.get("price") or ct.get("exit_price") or 0.0),
-                    total_value=float(ct.get("total_value", 0.0)),
+                    total=float(ct.get("total_value") or ct.get("total") or 0.0),
                     realized_pnl=float(ct.get("realized_pnl", 0.0)),
                     charges=float(ct.get("charges", 0.0)),
                     timestamp=ts
@@ -1095,18 +1098,8 @@ def complete_system_reset():
         ah_account = AfterHoursAccount.query.first()
         if ah_account:
             ah_account.cash_balance = 1000000.0
-            ah_account.total_equity = 1000000.0
-            ah_account.realized_pnl = 0.0
-            ah_account.unrealized_pnl = 0.0
-            ah_account.margin_used = 0.0
         else:
-            db.session.add(AfterHoursAccount(
-                cash_balance=1000000.0,
-                total_equity=1000000.0,
-                realized_pnl=0.0,
-                unrealized_pnl=0.0,
-                margin_used=0.0
-            ))
+            db.session.add(AfterHoursAccount(cash_balance=1000000.0))
 
         after_hours_bot_instance.stop()
         after_hours_bot_instance.is_running = False
@@ -1805,18 +1798,8 @@ def reset_after_hours_account():
     account = AfterHoursAccount.query.first()
     if account:
         account.cash_balance = 1000000.0  # 10 Lakh
-        account.total_equity = 1000000.0
-        account.realized_pnl = 0.0
-        account.unrealized_pnl = 0.0
-        account.margin_used = 0.0
     else:
-        account = AfterHoursAccount(
-            cash_balance=1000000.0,
-            total_equity=1000000.0,
-            realized_pnl=0.0,
-            unrealized_pnl=0.0,
-            margin_used=0.0
-        )
+        account = AfterHoursAccount(cash_balance=1000000.0)
         db.session.add(account)
     db.session.commit()
 
@@ -1968,9 +1951,12 @@ def reset_after_hours_bot():
         "bot_state": after_hours_bot_instance.get_status()
     })
 
-@api_bp.route('/after-hours/session-report', methods=['GET'])
+@api_bp.route('/after-hours/session-report', methods=['GET', 'DELETE', 'POST'])
 def get_after_hours_session_report():
     from app.services.bot import after_hours_bot_instance
+    if request.method in ('DELETE', 'POST'):
+        after_hours_bot_instance.start_new_session()
+        return jsonify({"success": True, "message": "Nighthawk session report reset."})
     return jsonify({
         "session": {
             "session_id": after_hours_bot_instance.session_id,
