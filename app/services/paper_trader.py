@@ -23,6 +23,24 @@ def prune_old_trades(trade_model, max_trades=100):
         except Exception:
             pass
 
+def _fetch_quotes_parallel(symbols):
+    """Fetch live quotes concurrently across held positions to avoid sequential N+1 latency."""
+    if not symbols:
+        return {}
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    quotes = {}
+    unique_syms = list(dict.fromkeys(symbols))
+    with ThreadPoolExecutor(max_workers=min(10, len(unique_syms))) as ex:
+        fut_map = {ex.submit(MarketDataService.get_quote, sym): sym for sym in unique_syms}
+        for fut in as_completed(fut_map):
+            sym = fut_map[fut]
+            try:
+                quotes[sym] = fut.result()
+            except Exception:
+                quotes[sym] = {"error": "Quote fetch failed"}
+    return quotes
+
+
 class PaperTradingEngine:
     LEVERAGE = 5.0  # NSE Intraday MIS Leverage: 5x (20% margin requirement)
     INITIAL_CASH = 20000.0  # Alpha desk allocation (₹20,000)
@@ -60,8 +78,9 @@ class PaperTradingEngine:
         total_margin_used = 0.0
         total_unrealized_pnl = 0.0
         
+        quote_map = _fetch_quotes_parallel([p.symbol for p in positions])
         for pos in positions:
-            quote = MarketDataService.get_quote(pos.symbol)
+            quote = quote_map.get(pos.symbol, {"error": "Missing"})
             current_price = quote.get("price", pos.average_price) if "error" not in quote else pos.average_price
             
             side = getattr(pos, 'side', 'LONG') or 'LONG'
@@ -601,8 +620,9 @@ class AfterHoursPaperTradingEngine:
         total_unrealized_pnl = 0.0
         from app.services.bot import get_after_hours_price
 
+        quote_map = _fetch_quotes_parallel([p.symbol for p in positions])
         for pos in positions:
-            quote = MarketDataService.get_quote(pos.symbol)
+            quote = quote_map.get(pos.symbol, {"error": "Missing"})
             base_price = getattr(pos, 'average_price', None) or (quote.get("price", 100.0) if "error" not in quote else 100.0)
             current_price = get_after_hours_price(pos.symbol, base_price, pos)
 
@@ -942,8 +962,9 @@ class TerminalPaperTradingEngine:
         total_margin_used = 0.0
         portfolio_positions = []
 
+        quote_map = _fetch_quotes_parallel([p.symbol for p in positions])
         for pos in positions:
-            quote = MarketDataService.get_quote(pos.symbol)
+            quote = quote_map.get(pos.symbol, {"error": "Missing"})
             curr_price = quote["price"] if "error" not in quote else pos.average_price
             pos_side = getattr(pos, 'side', 'LONG') or 'LONG'
             market_val = round(pos.quantity * curr_price, 2)

@@ -1468,6 +1468,10 @@ def bot_cron():
     from datetime import datetime
     from app.services.bot import bot_instance
 
+    cron_secret = os.environ.get('CRON_SECRET')
+    if cron_secret and request.headers.get('Authorization') != f"Bearer {cron_secret}":
+        return jsonify({"error": "Unauthorized"}), 401
+
     nifty_res = bot_instance.evaluate_signals()
 
     return jsonify({

@@ -1,7 +1,7 @@
 import time
 import requests
 from requests.adapters import HTTPAdapter
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 
 _session = requests.Session()
 _adapter = HTTPAdapter(pool_connections=50, pool_maxsize=50, max_retries=1)
@@ -211,7 +211,7 @@ class MarketDataService:
             vol_avg20 = float(df['volume'].rolling(20).mean().iloc[-1])
             curr_vol = float(df['volume'].iloc[-1])
             if vol_avg20 > 0:
-                from datetime import datetime, timezone, timedelta
+                from datetime import datetime, timezone, timedelta, timezone, timedelta
                 now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
                 market_mins = (now_ist.hour * 60 + now_ist.minute) - (9 * 60 + 15)
                 # If during active NSE market hours (09:15 - 15:30 IST = 375 minutes)
@@ -314,7 +314,7 @@ class MarketDataService:
             c = closes[i] if i < len(closes) else None
             if c is not None:
                 ts = timestamps[i]
-                dt = datetime.fromtimestamp(ts)
+                dt = datetime.fromtimestamp(ts, tz=timezone(timedelta(hours=5, minutes=30)))
                 bars.append({
                     "time": int(ts),
                     "datetime": dt.strftime("%Y-%m-%d %H:%M"),
@@ -379,7 +379,7 @@ class MarketDataService:
             if interval_val in ["1m", "5m", "15m", "1h"]:
                 time_val = int(ts)
             else:
-                time_val = datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+                time_val = datetime.fromtimestamp(ts, tz=timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
                 
             candles.append({
                 "time": time_val,

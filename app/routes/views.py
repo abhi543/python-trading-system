@@ -46,8 +46,10 @@ def lab_page():
 
 @views_bp.route('/debug-env')
 def debug_env():
+    if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):
+        return jsonify({"error": "Not available in production"}), 404
     from flask import request
-    return jsonify({k: str(v) for k, v in request.environ.items() if 'VERCEL' in k or 'HTTP_' in k or 'PATH' in k or 'REQUEST_URI' in k})
+    return jsonify({k: str(v) for k, v in request.environ.items() if 'VERCEL' in k or 'PATH' in k or 'REQUEST_URI' in k})
 
 @views_bp.route('/health')
 def health():
