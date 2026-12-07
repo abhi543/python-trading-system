@@ -837,7 +837,7 @@ class AfterHoursPaperTradingEngine:
             total_charges = charges_data["total_charges"]
             margin_required = round((turnover / AfterHoursPaperTradingEngine.LEVERAGE) + total_charges, 2)
             if account.cash_balance < margin_required:
-                account.cash_balance = margin_required + 100000.0
+                return {"success": False, "message": f"Insufficient margin for {symbol}: need ₹{margin_required:,.2f}, have ₹{account.cash_balance:,.2f}"}
             account.cash_balance -= margin_required
             if not position:
                 position = AfterHoursPosition(
@@ -878,7 +878,7 @@ class AfterHoursPaperTradingEngine:
             total_charges = charges_data["total_charges"]
             margin_required = round((turnover / AfterHoursPaperTradingEngine.LEVERAGE) + total_charges, 2)
             if account.cash_balance < margin_required:
-                account.cash_balance = margin_required + 100000.0
+                return {"success": False, "message": f"Insufficient margin for {symbol}: need ₹{margin_required:,.2f}, have ₹{account.cash_balance:,.2f}"}
             account.cash_balance -= margin_required
             if not position:
                 position = AfterHoursPosition(

@@ -40,12 +40,6 @@ class SwingPaperTradingEngine:
             except Exception:
                 db.session.rollback()
                 acc = SwingAccount.query.first()
-        elif acc.cash_balance < 300000.0:
-            acc.cash_balance = 1000000.0
-            try:
-                db.session.commit()
-            except Exception:
-                db.session.rollback()
         return acc
 
     @classmethod

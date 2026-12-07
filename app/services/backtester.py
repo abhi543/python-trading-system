@@ -284,7 +284,15 @@ class BacktestEngine:
                     exit_reason = "3:00 PM Auto Square-Off"
                     eod_closed_count += 1
 
-                # B. Take-Profit Check
+                # B. Conservative Stop-Loss Check FIRST (avoids optimistic same-bar TP bias)
+                elif pos_side == 'BUY' and low <= stop_loss:
+                    exit_price = stop_loss
+                    exit_reason = f"Stop-Loss Triggered (₹{stop_loss:.2f})"
+                elif pos_side == 'SELL' and high >= stop_loss:
+                    exit_price = stop_loss
+                    exit_reason = f"Stop-Loss Triggered (₹{stop_loss:.2f})"
+
+                # C. Take-Profit Check
                 elif pos_side == 'BUY' and high >= take_profit:
                     exit_price = take_profit
                     exit_reason = f"Target Achieved (₹{take_profit:.2f})"
