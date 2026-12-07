@@ -1176,7 +1176,7 @@ async function manualBuySwing(symbol, price, strategy, sl, tp, score) {
         if (data.success) {
             fetchSwingOverview();
         } else {
-            alert(data.message || 'Error executing swing order');
+            window.showGlobalToast(data.message || 'Error executing swing order', 'error');
         }
     } catch (err) {
         console.error('Error executing swing order:', err);
@@ -1205,7 +1205,7 @@ async function manualExitPosition(symbol, quantity) {
         if (data.success) {
             fetchSwingOverview();
         } else {
-            alert(data.message || 'Error liquidating position');
+            window.showGlobalToast(data.message || 'Error liquidating position', 'error');
         }
     } catch (err) {
         console.error('Error exiting swing position:', err);

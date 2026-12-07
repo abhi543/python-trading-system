@@ -875,3 +875,35 @@ table th,
     font-variant-numeric: tabular-nums;
 }
 
+[data-theme="light"] .scanner-hero-card,
+[data-theme="light"] .lab-hero-card,
+[data-theme="light"] .lab-panel,
+[data-theme="light"] .bot-hero-card,
+[data-theme="light"] .scanner-card {
+    background: var(--bg-card) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+}
+
+[data-theme="light"] .form-input,
+[data-theme="light"] .form-select,
+[data-theme="light"] .config-select {
+    background: var(--bg-elevated) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+}
+
+@media (max-width: 768px) {
+    .scanner-page-container,
+    .lab-container,
+    .bot-page-container {
+        padding: 10px !important;
+    }
+    .scanner-page-container [style*="grid-template-columns"],
+    .lab-container [style*="grid-template-columns"],
+    .bot-page-container [style*="grid-template-columns"] {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+

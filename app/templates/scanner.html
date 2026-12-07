@@ -750,13 +750,13 @@
 
         if (presetType === 'RSI_OVERSOLD') {
             document.getElementById('filter-max-rsi').value = '30';
-            showToast('Applied Preset: RSI Oversold (&le; 30)', 'info');
+            showToast('Applied Preset: RSI Oversold (≤ 30)', 'info');
         } else if (presetType === 'RSI_EXTREME') {
             document.getElementById('filter-max-rsi').value = '20';
-            showToast('Applied Preset: RSI Extreme Dip (&le; 20)', 'info');
+            showToast('Applied Preset: RSI Extreme Dip (≤ 20)', 'info');
         } else if (presetType === 'RSI_OVERBOUGHT') {
             document.getElementById('filter-min-rsi').value = '70';
-            showToast('Applied Preset: RSI Overbought (&ge; 70)', 'info');
+            showToast('Applied Preset: RSI Overbought (≥ 70)', 'info');
         } else if (presetType === 'TREND_LEADERS') {
             document.getElementById('filter-trend').value = 'BULLISH';
             document.getElementById('filter-change-dir').value = 'GAINERS';

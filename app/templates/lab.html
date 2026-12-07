@@ -1122,7 +1122,7 @@
                 });
             } else {
                 if (!uploadedFileObj) {
-                    alert('Please select or drop a 1-year CSV/Excel file first, or switch to 1-Click NSE Auto-Fetch.');
+                    window.showGlobalToast('Please select or drop a 1-year CSV/Excel file first, or switch to 1-Click NSE Auto-Fetch.', 'warning');
                     btn.disabled = false;
                     btn.innerHTML = `<i class="fa-solid fa-bolt"></i> RUN 1-YEAR FLASH BACKTEST (INSTANT &lt; 2s)`;
                     return;
@@ -1139,14 +1139,14 @@
 
             data = await res.json();
             if (!data.success) {
-                alert(`Backtest Error: ${data.error || 'Failed to execute backtest'}`);
+                window.showGlobalToast(`Backtest Error: ${data.error || 'Failed to execute backtest'}`, 'error');
             } else {
                 renderBacktestResults(data);
                 btn.innerHTML = `BACKTEST FINISHED IN ${data.metrics.execution_seconds}s (CLICK TO RE-RUN)`;
             }
         } catch (err) {
             console.error('Backtest error:', err);
-            alert(`Error: ${err.message}`);
+            window.showGlobalToast(`Error: ${err.message}`, 'error');
             btn.innerHTML = `<i class="fa-solid fa-bolt"></i> RUN 1-YEAR FLASH BACKTEST (INSTANT &lt; 2s)`;
         } finally {
             btn.disabled = false;
@@ -1466,7 +1466,7 @@
 
     function exportTradesCSV() {
         if (!currentTradesList || currentTradesList.length === 0) {
-            alert('No trades available to export.');
+            window.showGlobalToast('No trades available to export.', 'warning');
             return;
         }
         let csv = "Trade #,Side,Entry Time,Exit Time,Entry Price,Exit Price,Quantity,Gross PnL,Charges,Net PnL,ROI %,Exit Reason,Strategy\n";

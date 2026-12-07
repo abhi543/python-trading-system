@@ -204,6 +204,10 @@
             <i data-lucide="monitor" style="width: 18px; height: 18px;"></i>
             <span>Terminal</span>
         </a>
+        <a href="/cnc-dip" class="mobile-nav-item {% if request.path == '/cnc-dip' %}active{% endif %}">
+            <i data-lucide="trending-down" style="width: 18px; height: 18px;"></i>
+            <span>Dip Desk</span>
+        </a>
         <a href="/bot" class="mobile-nav-item {% if request.path == '/bot' %}active{% endif %}">
             <i data-lucide="zap" style="width: 18px; height: 18px;"></i>
             <span>Bots</span>
@@ -216,10 +220,6 @@
             <i data-lucide="flask-conical" style="width: 18px; height: 18px;"></i>
             <span>Lab</span>
         </a>
-        <button type="button" class="mobile-nav-item" onclick="toggleMobileSidebar()">
-            <i data-lucide="ellipsis" style="width: 18px; height: 18px;"></i>
-            <span>More</span>
-        </button>
     </nav>
 
     <!-- Ctrl+K Symbol Search Modal -->
@@ -373,6 +373,9 @@
 
         function setTradingMode(mode) {
             const m = mode === 'live' ? 'live' : 'paper';
+            if (m === 'live') {
+                window.showGlobalToast('Paper trading engine active — live broker execution requires Kite/Upstox API integration.', 'info');
+            }
             localStorage.setItem('trading_mode', m);
             document.body.classList.toggle('trading-mode-live', m === 'live');
             const pBtn = document.getElementById('mode-btn-paper');
