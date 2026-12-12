@@ -30,7 +30,9 @@ def create_app(config_class=Config):
                         "stop_loss FLOAT DEFAULT 0.0",
                         "take_profit FLOAT DEFAULT 0.0",
                         "trailing_active BOOLEAN DEFAULT 0",
-                        "side VARCHAR(10) DEFAULT 'LONG'"
+                        "side VARCHAR(10) DEFAULT 'LONG'",
+                        "strategy_name VARCHAR(48) DEFAULT 'AUTO_ENSEMBLE'",
+                        "entry_episode_id INTEGER"
                     ]:
                         try:
                             conn.execute(text(f"ALTER TABLE positions ADD COLUMN {col_def}"))

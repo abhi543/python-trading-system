@@ -388,7 +388,13 @@ class AutoTradingBot:
         market_open = is_nse_market_open()
         alpha_open = is_alpha_trading_hours()
         if self.name == "ALPHA":
-            if not alpha_open and is_active:
+            if alpha_open and not is_active:
+                self.is_running = True
+                is_active = True
+                self.manual_stopped = False
+                self.session_status = "RUNNING"
+                self.add_log("☀️ [AUTO-SCHEDULE] Market Open (09:15–15:00 IST): ALPHA auto-started!", "SUCCESS")
+            elif not alpha_open and is_active:
                 self.is_running = False
                 is_active = False
                 self.session_status = "MARKET_CLOSED_PAUSED"
@@ -812,7 +818,12 @@ class AutoTradingBot:
             actionable = [c for c in actionable if c["score"] >= 95]
 
         if actionable:
-            actionable.sort(key=lambda x: x["score"], reverse=True)
+            try:
+                from app.services.alpha_learner import AlphaLearner
+                nifty_reg = getattr(self, "nifty_market_regime", {}).get("regime", "BULLISH")
+                actionable = AlphaLearner.score_candidates(actionable, nifty_reg)
+            except Exception:
+                actionable.sort(key=lambda x: x["score"], reverse=True)
             best = actionable[0]
             if self.is_after_hours_forced:
                 session_label = "Night Hawk 24/7 Swing Scan"
@@ -824,6 +835,8 @@ class AutoTradingBot:
                 "suggested_sl": best["suggested_sl"],
                 "suggested_tp": best["suggested_tp"],
                 "reversal_score": best["score"],
+                "raw_score": best.get("raw_score", best["score"]),
+                "strat_tag": best["name"],
                 "reversal_grade": best["grade"],
                 "strat_tag": f"Auto-Pilot ({best['name']})"
             }
@@ -1520,9 +1533,6 @@ class AutoTradingBot:
         at Alpha cutoff (15:00 IST / 3:00 PM) or when market is closed, returning margin to cash.
         """
         positions = self.pos_model.query.filter(self.pos_model.quantity > 0).all()
-        if not positions:
-            return []
-
         closed_trades = []
         for pos in positions:
             sym = pos.symbol
@@ -1530,6 +1540,7 @@ class AutoTradingBot:
             side = getattr(pos, 'side', 'LONG') or 'LONG'
             exit_side = "COVER" if side == "SHORT" else "SELL"
             display_name = sym.replace('.NS', '')
+            ep_id = getattr(pos, 'entry_episode_id', None)
 
             exec_res = self.engine.execute_order(sym, exit_side, qty)
             if exec_res.get("success"):
@@ -1538,6 +1549,12 @@ class AutoTradingBot:
                 chg = float(chg_dict.get("total_charges", 0.0) if isinstance(chg_dict, dict) else 0.0)
                 entry_p = float(exec_res.get("entry_price") or pos.average_price or exec_res.get("price", 0.0))
                 exit_p = float(exec_res.get("price", 0.0))
+                if not self.is_after_hours_forced:
+                    try:
+                        from app.services.alpha_learner import AlphaLearner
+                        AlphaLearner.record_exit(ep_id, sym, exit_p, reason, round(pnl + chg, 2), chg, pnl)
+                    except Exception:
+                        pass
                 cost_basis = round(qty * (entry_p if entry_p > 0 else 1.0), 2)
                 roi_pct = round((pnl / cost_basis) * 100, 2) if cost_basis > 0 else 0.0
 
@@ -1574,6 +1591,16 @@ class AutoTradingBot:
 
         if closed_trades:
             self.persist_state()
+
+        if not self.is_after_hours_forced and "3:00 PM" in reason:
+            try:
+                from app.services.alpha_report import export_daily_excel_report
+                today_ist = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
+                if getattr(self, "_last_excel_export_date", None) != today_ist:
+                    export_daily_excel_report(today_ist)
+                    self._last_excel_export_date = today_ist
+            except Exception:
+                pass
 
         return closed_trades
 
@@ -1980,6 +2007,20 @@ class AutoTradingBot:
                                             pos_rec.take_profit = float(round(price + (abs(price - pos_rec.stop_loss) * 2.0)))
                                         pos_rec.peak_price = price
                                         pos_rec.trailing_active = False
+                                        pos_rec.strategy_name = eval_res.get("strat_tag") or self.strategy
+                                        if not self.is_after_hours_forced:
+                                            try:
+                                                from app.services.alpha_learner import AlphaLearner
+                                                ep_id = AlphaLearner.record_entry(
+                                                    symbol=symbol, side=pos_rec.side or "LONG", strategy_name=pos_rec.strategy_name,
+                                                    raw_score=eval_res.get("raw_score", eval_res.get("reversal_score", 90)),
+                                                    learned_score=eval_res.get("reversal_score", 90),
+                                                    entry_price=price, stop_loss=pos_rec.stop_loss, take_profit=pos_rec.take_profit,
+                                                    stock_data=stock_data_map.get(symbol), nifty_regime=nifty_reg
+                                                )
+                                                pos_rec.entry_episode_id = ep_id
+                                            except Exception:
+                                                pass
                                         try:
                                             db.session.commit()
                                         except Exception:
@@ -2125,6 +2166,20 @@ class AutoTradingBot:
                                             pos_rec.take_profit = float(round(price - (abs(pos_rec.stop_loss - price) * 2.0)))
                                         pos_rec.peak_price = price
                                         pos_rec.trailing_active = False
+                                        pos_rec.strategy_name = eval_res.get("strat_tag") or self.strategy
+                                        if not self.is_after_hours_forced:
+                                            try:
+                                                from app.services.alpha_learner import AlphaLearner
+                                                ep_id = AlphaLearner.record_entry(
+                                                    symbol=symbol, side=pos_rec.side or "LONG", strategy_name=pos_rec.strategy_name,
+                                                    raw_score=eval_res.get("raw_score", eval_res.get("reversal_score", 90)),
+                                                    learned_score=eval_res.get("reversal_score", 90),
+                                                    entry_price=price, stop_loss=pos_rec.stop_loss, take_profit=pos_rec.take_profit,
+                                                    stock_data=stock_data_map.get(symbol), nifty_regime=nifty_reg
+                                                )
+                                                pos_rec.entry_episode_id = ep_id
+                                            except Exception:
+                                                pass
                                         try:
                                             db.session.commit()
                                         except Exception:

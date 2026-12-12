@@ -1474,12 +1474,46 @@ def bot_cron():
 
     nifty_res = bot_instance.evaluate_signals()
 
+    from datetime import timezone, timedelta
+    now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    excel_info = None
+    if now_ist.weekday() < 5 and (now_ist.hour * 60 + now_ist.minute) >= 15 * 60:
+        try:
+            bot_instance.auto_square_off_all_positions("3:00 PM EOD Auto Square-Off")
+            from app.services.alpha_report import export_daily_excel_report
+            _, excel_info = export_daily_excel_report(now_ist.strftime("%Y-%m-%d"))
+        except Exception:
+            pass
+
     return jsonify({
         "status": "cron_executed",
-        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "timestamp": now_ist.strftime("%Y-%m-%d %H:%M:%S"),
         "nifty_scanned": len(nifty_res),
-        "nifty_bot_running": bot_instance.is_running
+        "nifty_bot_running": bot_instance.is_running,
+        "daily_excel": excel_info
     })
+
+
+@api_bp.route('/bot/daily-report/excel', methods=['GET'])
+def download_alpha_daily_excel():
+    """Generates and returns Alpha's daily Excel report (.xlsx) with 5-day profit streak & learning stats."""
+    from flask import send_file
+    from app.services.alpha_report import export_daily_excel_report
+    trade_date = request.args.get("date")
+    file_path, _ = export_daily_excel_report(trade_date)
+    return send_file(
+        file_path,
+        as_attachment=True,
+        download_name=os.path.basename(file_path),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+
+
+@api_bp.route('/bot/learning-stats', methods=['GET'])
+def get_alpha_learning_stats():
+    """Returns Alpha's self-learning strategy weights and 5-day consecutive profit streak."""
+    from app.services.alpha_learner import AlphaLearner
+    return jsonify({"success": True, **AlphaLearner.get_learning_snapshot()})
 
 @api_bp.route('/positions/update-sl-tp', methods=['POST'])
 def update_alpha_position_sl_tp():

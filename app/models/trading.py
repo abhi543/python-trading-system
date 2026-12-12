@@ -80,7 +80,67 @@ class Position(db.Model):
     stop_loss = db.Column(db.Float, default=0.0)
     take_profit = db.Column(db.Float, default=0.0)
     trailing_active = db.Column(db.Boolean, default=False)
+    strategy_name = db.Column(db.String(48), default='AUTO_ENSEMBLE')
+    entry_episode_id = db.Column(db.Integer, nullable=True)
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class TradeEpisode(db.Model):
+    __tablename__ = 'alpha_trade_episodes'
+    id = db.Column(db.Integer, primary_key=True)
+    symbol = db.Column(db.String(20), nullable=False)
+    side = db.Column(db.String(10), nullable=False, default='LONG')
+    strategy_name = db.Column(db.String(48), nullable=False, default='AUTO_ENSEMBLE')
+    raw_score = db.Column(db.Float, default=0.0)
+    learned_score = db.Column(db.Float, default=0.0)
+    time_window = db.Column(db.String(24), default='MIDDAY_1030_1400')
+    nifty_regime = db.Column(db.String(16), default='BULLISH')
+    entry_price = db.Column(db.Float, default=0.0)
+    stop_loss = db.Column(db.Float, default=0.0)
+    take_profit = db.Column(db.Float, default=0.0)
+    atr_pct = db.Column(db.Float, default=0.0)
+    vol_ratio = db.Column(db.Float, default=1.0)
+    rsi_14 = db.Column(db.Float, default=50.0)
+    vwap_dist_pct = db.Column(db.Float, default=0.0)
+    exit_price = db.Column(db.Float, default=0.0)
+    exit_reason = db.Column(db.String(48), default='')
+    hold_minutes = db.Column(db.Float, default=0.0)
+    gross_pnl = db.Column(db.Float, default=0.0)
+    charges = db.Column(db.Float, default=0.0)
+    net_pnl = db.Column(db.Float, default=0.0)
+    r_multiple = db.Column(db.Float, default=0.0)
+    is_closed = db.Column(db.Boolean, default=False)
+    opened_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    closed_at = db.Column(db.DateTime, nullable=True)
+
+
+class StrategyContextStats(db.Model):
+    __tablename__ = 'alpha_strategy_stats'
+    id = db.Column(db.Integer, primary_key=True)
+    strategy_name = db.Column(db.String(48), nullable=False)
+    nifty_regime = db.Column(db.String(16), nullable=False, default='ALL')
+    time_window = db.Column(db.String(24), nullable=False, default='ALL')
+    trades_count = db.Column(db.Integer, default=0)
+    wins_count = db.Column(db.Integer, default=0)
+    ewma_win_rate = db.Column(db.Float, default=0.5)
+    ewma_expectancy = db.Column(db.Float, default=0.0)
+    weight_multiplier = db.Column(db.Float, default=1.0)
+    updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class AlphaDailySummary(db.Model):
+    __tablename__ = 'alpha_daily_summaries'
+    id = db.Column(db.Integer, primary_key=True)
+    trade_date = db.Column(db.String(16), unique=True, nullable=False)
+    trades_count = db.Column(db.Integer, default=0)
+    wins_count = db.Column(db.Integer, default=0)
+    losses_count = db.Column(db.Integer, default=0)
+    gross_pnl = db.Column(db.Float, default=0.0)
+    charges = db.Column(db.Float, default=0.0)
+    net_pnl = db.Column(db.Float, default=0.0)
+    is_profitable = db.Column(db.Boolean, default=False)
+    report_path = db.Column(db.String(255), default='')
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 class TradeHistory(db.Model):
     __tablename__ = 'trade_history'
@@ -128,7 +188,67 @@ class AfterHoursPosition(db.Model):
     stop_loss = db.Column(db.Float, default=0.0)
     take_profit = db.Column(db.Float, default=0.0)
     trailing_active = db.Column(db.Boolean, default=False)
+    strategy_name = db.Column(db.String(48), default='AUTO_ENSEMBLE')
+    entry_episode_id = db.Column(db.Integer, nullable=True)
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class TradeEpisode(db.Model):
+    __tablename__ = 'alpha_trade_episodes'
+    id = db.Column(db.Integer, primary_key=True)
+    symbol = db.Column(db.String(20), nullable=False)
+    side = db.Column(db.String(10), nullable=False, default='LONG')
+    strategy_name = db.Column(db.String(48), nullable=False, default='AUTO_ENSEMBLE')
+    raw_score = db.Column(db.Float, default=0.0)
+    learned_score = db.Column(db.Float, default=0.0)
+    time_window = db.Column(db.String(24), default='MIDDAY_1030_1400')
+    nifty_regime = db.Column(db.String(16), default='BULLISH')
+    entry_price = db.Column(db.Float, default=0.0)
+    stop_loss = db.Column(db.Float, default=0.0)
+    take_profit = db.Column(db.Float, default=0.0)
+    atr_pct = db.Column(db.Float, default=0.0)
+    vol_ratio = db.Column(db.Float, default=1.0)
+    rsi_14 = db.Column(db.Float, default=50.0)
+    vwap_dist_pct = db.Column(db.Float, default=0.0)
+    exit_price = db.Column(db.Float, default=0.0)
+    exit_reason = db.Column(db.String(48), default='')
+    hold_minutes = db.Column(db.Float, default=0.0)
+    gross_pnl = db.Column(db.Float, default=0.0)
+    charges = db.Column(db.Float, default=0.0)
+    net_pnl = db.Column(db.Float, default=0.0)
+    r_multiple = db.Column(db.Float, default=0.0)
+    is_closed = db.Column(db.Boolean, default=False)
+    opened_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    closed_at = db.Column(db.DateTime, nullable=True)
+
+
+class StrategyContextStats(db.Model):
+    __tablename__ = 'alpha_strategy_stats'
+    id = db.Column(db.Integer, primary_key=True)
+    strategy_name = db.Column(db.String(48), nullable=False)
+    nifty_regime = db.Column(db.String(16), nullable=False, default='ALL')
+    time_window = db.Column(db.String(24), nullable=False, default='ALL')
+    trades_count = db.Column(db.Integer, default=0)
+    wins_count = db.Column(db.Integer, default=0)
+    ewma_win_rate = db.Column(db.Float, default=0.5)
+    ewma_expectancy = db.Column(db.Float, default=0.0)
+    weight_multiplier = db.Column(db.Float, default=1.0)
+    updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class AlphaDailySummary(db.Model):
+    __tablename__ = 'alpha_daily_summaries'
+    id = db.Column(db.Integer, primary_key=True)
+    trade_date = db.Column(db.String(16), unique=True, nullable=False)
+    trades_count = db.Column(db.Integer, default=0)
+    wins_count = db.Column(db.Integer, default=0)
+    losses_count = db.Column(db.Integer, default=0)
+    gross_pnl = db.Column(db.Float, default=0.0)
+    charges = db.Column(db.Float, default=0.0)
+    net_pnl = db.Column(db.Float, default=0.0)
+    is_profitable = db.Column(db.Boolean, default=False)
+    report_path = db.Column(db.String(255), default='')
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 class AfterHoursTradeHistory(db.Model):
     __tablename__ = 'after_hours_trade_history'
@@ -216,7 +336,67 @@ class TerminalPosition(db.Model):
     stop_loss = db.Column(db.Float, default=0.0)
     take_profit = db.Column(db.Float, default=0.0)
     trailing_active = db.Column(db.Boolean, default=False)
+    strategy_name = db.Column(db.String(48), default='AUTO_ENSEMBLE')
+    entry_episode_id = db.Column(db.Integer, nullable=True)
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class TradeEpisode(db.Model):
+    __tablename__ = 'alpha_trade_episodes'
+    id = db.Column(db.Integer, primary_key=True)
+    symbol = db.Column(db.String(20), nullable=False)
+    side = db.Column(db.String(10), nullable=False, default='LONG')
+    strategy_name = db.Column(db.String(48), nullable=False, default='AUTO_ENSEMBLE')
+    raw_score = db.Column(db.Float, default=0.0)
+    learned_score = db.Column(db.Float, default=0.0)
+    time_window = db.Column(db.String(24), default='MIDDAY_1030_1400')
+    nifty_regime = db.Column(db.String(16), default='BULLISH')
+    entry_price = db.Column(db.Float, default=0.0)
+    stop_loss = db.Column(db.Float, default=0.0)
+    take_profit = db.Column(db.Float, default=0.0)
+    atr_pct = db.Column(db.Float, default=0.0)
+    vol_ratio = db.Column(db.Float, default=1.0)
+    rsi_14 = db.Column(db.Float, default=50.0)
+    vwap_dist_pct = db.Column(db.Float, default=0.0)
+    exit_price = db.Column(db.Float, default=0.0)
+    exit_reason = db.Column(db.String(48), default='')
+    hold_minutes = db.Column(db.Float, default=0.0)
+    gross_pnl = db.Column(db.Float, default=0.0)
+    charges = db.Column(db.Float, default=0.0)
+    net_pnl = db.Column(db.Float, default=0.0)
+    r_multiple = db.Column(db.Float, default=0.0)
+    is_closed = db.Column(db.Boolean, default=False)
+    opened_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    closed_at = db.Column(db.DateTime, nullable=True)
+
+
+class StrategyContextStats(db.Model):
+    __tablename__ = 'alpha_strategy_stats'
+    id = db.Column(db.Integer, primary_key=True)
+    strategy_name = db.Column(db.String(48), nullable=False)
+    nifty_regime = db.Column(db.String(16), nullable=False, default='ALL')
+    time_window = db.Column(db.String(24), nullable=False, default='ALL')
+    trades_count = db.Column(db.Integer, default=0)
+    wins_count = db.Column(db.Integer, default=0)
+    ewma_win_rate = db.Column(db.Float, default=0.5)
+    ewma_expectancy = db.Column(db.Float, default=0.0)
+    weight_multiplier = db.Column(db.Float, default=1.0)
+    updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class AlphaDailySummary(db.Model):
+    __tablename__ = 'alpha_daily_summaries'
+    id = db.Column(db.Integer, primary_key=True)
+    trade_date = db.Column(db.String(16), unique=True, nullable=False)
+    trades_count = db.Column(db.Integer, default=0)
+    wins_count = db.Column(db.Integer, default=0)
+    losses_count = db.Column(db.Integer, default=0)
+    gross_pnl = db.Column(db.Float, default=0.0)
+    charges = db.Column(db.Float, default=0.0)
+    net_pnl = db.Column(db.Float, default=0.0)
+    is_profitable = db.Column(db.Boolean, default=False)
+    report_path = db.Column(db.String(255), default='')
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 class TerminalTradeHistory(db.Model):
     __tablename__ = 'terminal_trade_history'
