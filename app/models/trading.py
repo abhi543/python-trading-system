@@ -256,6 +256,16 @@ def init_default_data(initial_cash=20000.0, terminal_initial_cash=50000.0, after
         db.session.add(SwingAccount(cash_balance=swing_initial_cash))
         db.session.commit()
 
+    existing = WatchlistItem.query.all()
+    existing_symbols = {w.symbol for w in existing}
+
+    # If old watchlist has fewer than 20 items or old US stocks, reset to Nifty 50
+    if 'AAPL' in existing_symbols or len(existing_symbols) < 20:
+        WatchlistItem.query.delete()
+        for s in NIFTY_50_DEFAULT:
+            db.session.add(WatchlistItem(symbol=s))
+        db.session.commit()
+
 
 class TradeEpisode(db.Model):
     __tablename__ = 'alpha_trade_episodes'
@@ -313,13 +323,3 @@ class AlphaDailySummary(db.Model):
     is_profitable = db.Column(db.Boolean, default=False)
     report_path = db.Column(db.String(255), default='')
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
-
-    existing = WatchlistItem.query.all()
-    existing_symbols = {w.symbol for w in existing}
-    
-    # If old watchlist has fewer than 20 items or old US stocks, reset to Nifty 50
-    if 'AAPL' in existing_symbols or len(existing_symbols) < 20:
-        WatchlistItem.query.delete()
-        for s in NIFTY_50_DEFAULT:
-            db.session.add(WatchlistItem(symbol=s))
-        db.session.commit()
