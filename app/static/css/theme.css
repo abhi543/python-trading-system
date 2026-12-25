@@ -1,797 +1,157 @@
 /* ==============================================================================
-   ALGO-TRADE PRO UNIFIED DESIGN SYSTEM (THEME.CSS)
+   ALGO-TRADE PRO — COMPONENT THEME (THEME.CSS)
    ==============================================================================
-   This master stylesheet contains:
-   1. Design Tokens (:root CSS custom properties)
-   2. Base Reset, Typography & Global Layout
-   3. Header Navbar, Desk Switchers & Master Kill Switch
-   4. Common UI Badges, Tables, Cards & Toasts
-   5. Trading Bot Desks (Alpha, Nighthawk & Titan)
-   6. Interactive Modals, Order Tickets & Pattern Visualizers
-   7. After-Hours Stress Testing & Sandbox Controls
-   8. Swing Desk Strategy Badges & Scorecard Cards
-   9. Responsive Breakpoints
+   Design tokens and global shell layout live in tokens.css.
+   This stylesheet provides component styles for:
+   1. Shared Controls, Tabs, Data Tables & Toasts
+   2. Alpha AI Bot Desk & Broker Modals
+   3. NIFTY 50 Heatmap & Signal Radar
+   4. Day P&L Calendar & Import Drawer
+   5. Terminal Chart Panel Overrides
    ============================================================================== */
 
-/* ------------------------------------------------------------------------------
-   1. DESIGN TOKENS & BASE STYLES
-   ------------------------------------------------------------------------------ */
 :root {
-    --bg-body: #07090e;
-    --bg-card: #0e131f;
-    --bg-surface: #141b2d;
-    --bg-hover: #1b243b;
-    --border: #1f293d;
-    --border-highlight: #2e3c59;
-    --text-main: #f3f6fc;
-    --text-muted: #7e8ba6;
-    --green: #00f090;
-    --green-glow: rgba(0, 240, 144, 0.18);
-    --red: #ff3366;
-    --red-glow: rgba(255, 51, 102, 0.18);
-    --blue: #00a3ff;
-    --blue-glow: rgba(0, 163, 255, 0.18);
-    --yellow: #ffd166;
-    --yellow-glow: rgba(255, 209, 102, 0.18);
-    --purple: #c084fc;
-    --purple-glow: rgba(192, 132, 252, 0.18);
-    
-    /* Bot & Desk Identity Accents */
-    --accent-terminal: #00a3ff;
-    --accent-terminal-glow: rgba(0, 163, 255, 0.22);
-    --accent-alpha: #00f090;
-    --accent-alpha-glow: rgba(0, 240, 144, 0.22);
-    --accent-nighthawk: #ffd166;
-    --accent-nighthawk-glow: rgba(255, 209, 102, 0.22);
-    --accent-titan: #c084fc;
-    --accent-titan-glow: rgba(192, 132, 252, 0.22);
-    --accent-scanner: #00d2ff;
-    --accent-scanner-glow: rgba(0, 210, 255, 0.25);
-    
-    /* Default Active Desk Accent */
-    --accent-current: var(--accent-terminal);
-    --accent-glow: var(--accent-terminal-glow);
-
-    --font-ui: 'Plus Jakarta Sans', -apple-system, sans-serif;
-    --font-code: 'JetBrains Mono', monospace;
+    --purple: #a78bfa;
+    --purple-glow: rgba(167, 139, 250, 0.18);
+    --accent-terminal: var(--accent);
+    --accent-terminal-glow: var(--accent-glow);
+    --accent-alpha: var(--profit);
+    --accent-alpha-glow: var(--profit-soft);
 }
 
 body.theme-terminal {
-    --accent-current: var(--accent-terminal);
-    --accent-glow: var(--accent-terminal-glow);
+    --accent-current: var(--accent);
+    --accent-glow: var(--accent-glow);
 }
 body.theme-alpha {
-    --accent-current: var(--accent-alpha);
-    --accent-glow: var(--accent-alpha-glow);
-}
-body.theme-nighthawk {
-    --accent-current: var(--accent-nighthawk);
-    --accent-glow: var(--accent-nighthawk-glow);
-}
-body.theme-titan {
-    --accent-current: var(--accent-titan);
-    --accent-glow: var(--accent-titan-glow);
-}
-body.theme-scanner {
-    --accent-current: var(--accent-scanner);
-    --accent-glow: var(--accent-scanner-glow);
+    --accent-current: var(--profit);
+    --accent-glow: var(--profit-soft);
 }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-
-        html, body {
-            max-width: 100vw;
-            overflow-x: hidden;
-            width: 100%;
-        }
-
-        body {
-            background-color: var(--bg-body);
-            color: var(--text-main);
-            font-family: var(--font-ui);
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            overflow-x: hidden;
-            -webkit-font-smoothing: antialiased;
-        }
-
-        /* ==============================================================================
-           2. MODERN APPLICATION LAYOUT & SIDEBAR NAVIGATION
-           ============================================================================== */
-        .app-layout {
-            display: flex;
-            width: 100%;
-            min-height: 100vh;
-            background-color: var(--bg-body);
-            position: relative;
-        }
-
-        /* Fixed / Sticky Modern Left Sidebar */
-        .app-sidebar {
-            width: 255px;
-            min-width: 255px;
-            max-width: 255px;
-            height: 100vh;
-            position: sticky;
-            top: 0;
-            background: #080c14;
-            border-right: 1px solid var(--border);
-            display: flex;
-            flex-direction: column;
-            z-index: 1000;
-            transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
-        }
-
-        .sidebar-top {
-            padding: 1rem 1.15rem 0.75rem 1.15rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .sidebar-brand {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            text-decoration: none;
-            color: inherit;
-        }
-
-        .logo-badge {
-            width: 32px;
-            height: 32px;
-            border-radius: 8px;
-            background: linear-gradient(135deg, #00f090 0%, #00a3ff 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #07090e;
-            font-size: 1rem;
-            box-shadow: 0 0 12px rgba(0, 240, 144, 0.35);
-            flex-shrink: 0;
-        }
-
-        .logo-title {
-            font-size: 1.15rem;
-            font-weight: 800;
-            letter-spacing: -0.02em;
-            color: #ffffff;
-            white-space: nowrap;
-        }
-
-        .logo-title span {
-            color: var(--green);
-        }
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        @keyframes pulse-ring {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.4; transform: scale(0.85); }
-        }
-
-        
-
-        /* Sidebar Navigation List */
-        .sidebar-scrollable {
-            flex: 1;
-            overflow-y: auto;
-            padding: 0.85rem 0.8rem;
-            display: flex;
-            flex-direction: column;
-            gap: 0.3rem;
-            scrollbar-width: thin;
-            scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
-        }
-
-        .sidebar-section-title {
-            font-size: 0.64rem;
-            font-weight: 800;
-            letter-spacing: 0.08em;
-            color: var(--text-muted);
-            padding: 0.35rem 0.5rem 0.25rem 0.5rem;
-            text-transform: uppercase;
-            opacity: 0.75;
-        }
-
-        .sidebar-nav {
-            display: flex;
-            flex-direction: column;
-            gap: 0.3rem;
-        }
-
-        .sidebar-item {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            padding: 0.6rem 0.75rem;
-            border-radius: 8px;
-            text-decoration: none;
-            color: var(--text-muted);
-            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-            position: relative;
-            border: 1px solid transparent;
-            user-select: none;
-        }
-
-        .sidebar-item:hover {
-            color: var(--text-main);
-            background: rgba(255, 255, 255, 0.04);
-            border-color: rgba(255, 255, 255, 0.06);
-            transform: translateX(2px);
-        }
-
-        .sidebar-item .item-icon {
-            width: 32px;
-            height: 32px;
-            border-radius: 7px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.92rem;
-            transition: all 0.2s ease;
-            flex-shrink: 0;
-            color: var(--text-muted);
-        }
-
-        .sidebar-item .item-text {
-            display: flex;
-            flex-direction: column;
-            flex: 1;
-            min-width: 0;
-        }
-
-        .sidebar-item .item-title {
-            font-size: 0.82rem;
-            font-weight: 700;
-            line-height: 1.25;
-            color: inherit;
-        }
-
-        .sidebar-item .item-sub {
-            font-size: 0.65rem;
-            font-weight: 500;
-            color: var(--text-muted);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            line-height: 1.2;
-            margin-top: 1px;
-        }
-
-        .sidebar-item .desk-dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            flex-shrink: 0;
-            transition: all 0.2s ease;
-            opacity: 0.4;
-        }
-
-        .sidebar-item:hover .desk-dot {
-            opacity: 0.9;
-        }
-
-        /* Specific Desk Highlights */
-        .sidebar-item.item-terminal .desk-dot { background: var(--accent-terminal); box-shadow: 0 0 6px var(--accent-terminal); }
-        .sidebar-item.item-alpha .desk-dot { background: var(--accent-alpha); box-shadow: 0 0 6px var(--accent-alpha); }
-        .sidebar-item.item-nighthawk .desk-dot { background: var(--accent-nighthawk); box-shadow: 0 0 6px var(--accent-nighthawk); }
-        .sidebar-item.item-titan .desk-dot { background: var(--accent-titan); box-shadow: 0 0 6px var(--accent-titan); }
-        .sidebar-item.item-scanner .desk-dot { background: var(--accent-scanner); box-shadow: 0 0 6px var(--accent-scanner); }
-        .sidebar-item.item-lab .desk-dot { background: #fbbf24; box-shadow: 0 0 6px #fbbf24; }
-
-        .sidebar-item.active .desk-dot {
-            opacity: 1;
-        }
-
-        .sidebar-item.item-terminal.active {
-            background: rgba(0, 163, 255, 0.12);
-            color: #ffffff;
-            border-color: rgba(0, 163, 255, 0.35);
-            box-shadow: 0 0 14px rgba(0, 163, 255, 0.18);
-        }
-        .sidebar-item.item-terminal.active .item-icon {
-            background: rgba(0, 163, 255, 0.2);
-            border-color: rgba(0, 163, 255, 0.4);
-            color: var(--accent-terminal);
-        }
-
-        .sidebar-item.item-alpha.active {
-            background: rgba(0, 240, 144, 0.12);
-            color: #ffffff;
-            border-color: rgba(0, 240, 144, 0.35);
-            box-shadow: 0 0 14px rgba(0, 240, 144, 0.18);
-        }
-        .sidebar-item.item-alpha.active .item-icon {
-            background: rgba(0, 240, 144, 0.2);
-            border-color: rgba(0, 240, 144, 0.4);
-            color: var(--accent-alpha);
-        }
-
-        .sidebar-item.item-nighthawk.active {
-            background: rgba(255, 209, 102, 0.12);
-            color: #ffffff;
-            border-color: rgba(255, 209, 102, 0.35);
-            box-shadow: 0 0 14px rgba(255, 209, 102, 0.18);
-        }
-        .sidebar-item.item-nighthawk.active .item-icon {
-            background: rgba(255, 209, 102, 0.2);
-            border-color: rgba(255, 209, 102, 0.4);
-            color: var(--accent-nighthawk);
-        }
-
-        .sidebar-item.item-titan.active {
-            background: rgba(192, 132, 252, 0.12);
-            color: #ffffff;
-            border-color: rgba(192, 132, 252, 0.35);
-            box-shadow: 0 0 14px rgba(192, 132, 252, 0.18);
-        }
-        .sidebar-item.item-titan.active .item-icon {
-            background: rgba(192, 132, 252, 0.2);
-            border-color: rgba(192, 132, 252, 0.4);
-            color: var(--accent-titan);
-        }
-
-        .sidebar-item.item-scanner.active {
-            background: rgba(0, 210, 255, 0.12);
-            color: #ffffff;
-            border-color: rgba(0, 210, 255, 0.35);
-            box-shadow: 0 0 14px rgba(0, 210, 255, 0.18);
-        }
-        .sidebar-item.item-scanner.active .item-icon {
-            background: rgba(0, 210, 255, 0.2);
-            border-color: rgba(0, 210, 255, 0.4);
-            color: var(--accent-scanner);
-        }
-
-        .sidebar-item.item-lab.active {
-            background: rgba(251, 191, 36, 0.12);
-            color: #ffffff;
-            border-color: rgba(251, 191, 36, 0.35);
-            box-shadow: 0 0 14px rgba(251, 191, 36, 0.18);
-        }
-        .sidebar-item.item-lab.active .item-icon {
-            background: rgba(251, 191, 36, 0.2);
-            border-color: rgba(251, 191, 36, 0.4);
-            color: #fbbf24;
-        }
-
-        /* Sidebar Action / Emergency Control Buttons */
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        @keyframes pulse-killswitch {
-            from { opacity: 0.4; transform: scale(0.9); }
-            to { opacity: 1; transform: scale(1.2); }
-        }
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        /* Sidebar Footer Status Indicator */
-        .sidebar-footer {
-            padding: 0.85rem 1.15rem;
-            border-top: 1px solid rgba(31, 41, 61, 0.5);
-            background: rgba(6, 9, 15, 0.9);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        /* Backdrop Overlay for Mobile Drawer */
-        .sidebar-backdrop {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, 0.7);
-            backdrop-filter: blur(4px);
-            z-index: 999;
-            transition: opacity 0.25s ease;
-        }
-
-        /* ==============================================================================
-           3. MAIN WORKSPACE WRAPPER & TOP STAT BAR
-           ============================================================================== */
-        .app-main-wrapper {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
-            background: var(--bg-body);
-        }
-
-        /* Sleek Topbar Containing Live Metrics Strip */
-        .app-topbar {
-            position: sticky;
-            top: 0;
-            z-index: 500;
-            background: rgba(8, 12, 20, 0.95);
-            backdrop-filter: blur(14px);
-            border-bottom: 1px solid var(--border);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0.45rem 1.15rem;
-            gap: 1rem;
-            box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
-        }
-
-        
-
-        
-
-        
-
-        
-
-        
-        
-        
-        
-        .desk-badge.badge-titan { background: rgba(192, 132, 252, 0.12); color: #c084fc; border: 1px solid rgba(192, 132, 252, 0.3); }
-        
-
-        .app-topbar .header-stat-strip {
-            flex: 1;
-            border-bottom: none;
-            background: transparent;
-            padding: 0;
-            justify-content: flex-end;
-            box-shadow: none;
-        }
-
-        /* Legacy navbar and pill support */
-        
-        
-        
-        
-
-        /* Tier 2: Separate Header Stat Strip */
-        
-
-        
-
-        
-
-        
-
-        
-
-        .stat-chip-val {
-            font-family: var(--font-code);
-            font-size: 0.95rem;
-            font-weight: 700;
-        }
-
-        
-
-        .stat-subdelta {
-            font-size: 0.68rem;
-            font-weight: 700;
-            margin-top: 1px;
-            font-family: var(--font-code);
-        }
-
-        
-
-        /* Dynamic P&L Card Background Tinting */
-        
-        .stat-chip-pnl.positive {
-            background: rgba(0, 240, 144, 0.12) !important;
-            border: 1px solid rgba(0, 240, 144, 0.35) !important;
-        }
-        .stat-chip-pnl.negative {
-            background: rgba(255, 51, 102, 0.12) !important;
-            border: 1px solid rgba(255, 51, 102, 0.35) !important;
-        }
-
-        
-
-        
-
-        
-        
-
-        /* Legacy navbar fallback */
-        .navbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0.75rem 1.25rem;
-            background: linear-gradient(180deg, #101524 0%, #0c101c 100%);
-            border-bottom: 1px solid var(--border);
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            flex-wrap: wrap;
-            gap: 0.85rem;
-            width: 100%;
-            max-width: 100vw;
-            box-sizing: border-box;
-        }
-
-        
-
-        .logo-badge {
-            width: 34px;
-            height: 34px;
-            border-radius: 8px;
-            background: linear-gradient(135deg, #00f090 0%, #00a3ff 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #000;
-            font-size: 1.1rem;
-            box-shadow: 0 0 15px rgba(0, 240, 144, 0.35);
-        }
-
-        .logo-title {
-            font-size: 1.25rem;
-            font-weight: 800;
-            letter-spacing: -0.02em;
-        }
-
-        .logo-title span {
-            color: var(--green);
-        }
-
-        
-
-        
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.4; transform: scale(0.85); }
-        }
-
-        
-
-        
-
-        
-
-        .nav-link.active {
-            color: #fff;
-            background: rgba(0, 163, 255, 0.15);
-            border: 1px solid rgba(0, 163, 255, 0.3);
-        }
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        .metric-value {
-            font-family: var(--font-code);
-            font-size: 1.05rem;
-            font-weight: 700;
-        }
-
-        /* BUTTONS */
-        
-
-        
-
-        /* MAIN CONTAINER */
-        .main-container {
-            flex: 1;
-            padding: 1rem 1.25rem 2.5rem 1.25rem;
-            display: flex;
-            flex-direction: column;
-            gap: 1.25rem;
-            max-width: 1750px;
-            margin: 0 auto;
-            width: 100%;
-            box-sizing: border-box;
-            overflow-x: hidden;
-        }
-
-        
-
-        /* CARDS / PANELS */
-        
-
-        
-
-        
-
-        /* WATCHLIST */
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        .watchlist-row.active {
-            background: rgba(0, 163, 255, 0.12);
-            border-left: 3px solid var(--blue);
-        }
-
-        
-
-        
-
-        
-
-        
-
-        .text-green { color: var(--green); }
-        .text-red { color: var(--red); }
-
-        /* CHART VIEW */
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        .tf-btn.active, .tf-btn:hover {
-            background: var(--bg-surface);
-            color: var(--text-main);
-        }
-
-        .chart-container {
-            flex: 1;
-            min-height: 420px;
-            position: relative;
-        }
-
-        /* TRADE TICKET */
-        .order-form {
-            padding: 1.15rem;
-            display: flex;
-            flex-direction: column;
-            gap: 1.1rem;
-        }
-
-        .form-group {
-            display: flex;
-            flex-direction: column;
-            gap: 0.4rem;
-        }
-
-        .form-group label {
-            font-size: 0.7rem;
-            font-weight: 800;
-            color: var(--text-muted);
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-        }
-
-        
-
-        
-
-        
-
-        
-
-        .side-btn {
-            padding: 0.65rem;
-            text-align: center;
-            border-radius: 8px;
-            font-weight: 800;
-            font-size: 0.85rem;
-            letter-spacing: 0.05em;
-            cursor: pointer;
-            border: 1px solid var(--border);
-            background: var(--bg-body);
-            color: var(--text-muted);
-            transition: all 0.2s;
-        }
-
-        .side-btn input { display: none; }
-
-        .side-btn.buy-side.active {
-            background: var(--green-glow);
-            border-color: var(--green);
-            color: var(--green);
-            box-shadow: 0 0 12px var(--green-glow);
-        }
-
-        .side-btn.sell-side.active {
-            background: var(--red-glow);
-            border-color: var(--red);
-            color: var(--red);
-            box-shadow: 0 0 12px var(--red-glow);
-        }
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        
-
-        /* BOTTOM SECTION */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+    max-width: 100vw;
+    overflow-x: hidden;
+    width: 100%;
+    min-height: 100vh;
+}
+
+@keyframes pulse-ring {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.85); }
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.85); }
+}
+
+/* Shared Stat Chips & Badges */
+.stat-chip-val {
+    font-family: var(--font-mono);
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.stat-subdelta {
+    font-size: 0.68rem;
+    font-weight: 700;
+    margin-top: 1px;
+    font-family: var(--font-mono);
+}
+
+.stat-chip-pnl.positive {
+    background: var(--profit-soft) !important;
+    border: 1px solid rgba(34, 197, 94, 0.35) !important;
+}
+.stat-chip-pnl.negative {
+    background: var(--loss-soft) !important;
+    border: 1px solid rgba(239, 68, 68, 0.35) !important;
+}
+
+.nav-link.active {
+    color: var(--text);
+    background: var(--accent-soft);
+    border: 1px solid rgba(76, 141, 255, 0.3);
+}
+
+.metric-value {
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.watchlist-row.active {
+    background: var(--accent-soft);
+    border-left: 3px solid var(--accent);
+}
+
+.text-green { color: var(--profit); }
+.text-red { color: var(--loss); }
+
+.tf-btn.active, .tf-btn:hover {
+    background: var(--bg-elevated);
+    color: var(--text);
+}
+
+.chart-container {
+    flex: 1;
+    min-height: 420px;
+    position: relative;
+}
+
+/* TRADE TICKET */
+.order-form {
+    padding: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.form-group label {
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.side-btn {
+    padding: 0.65rem;
+    text-align: center;
+    border-radius: 8px;
+    font-weight: 800;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--bg-page);
+    color: var(--text-muted);
+    transition: all 0.2s;
+}
+
+.side-btn input { display: none; }
+
+.side-btn.buy-side.active {
+    background: var(--profit-soft);
+    border-color: var(--profit);
+    color: var(--profit);
+    box-shadow: 0 0 12px var(--profit-soft);
+}
+
+.side-btn.sell-side.active {
+    background: var(--loss-soft);
+    border-color: var(--loss);
+    color: var(--loss);
+    box-shadow: 0 0 12px var(--loss-soft);
+}
         
 
         
@@ -894,19 +254,21 @@ body.theme-scanner {
         }
 
         .toast {
-            background: #151c2e;
-            color: #fff;
-            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text);
+            border: 1px solid var(--border-strong);
             padding: 0.85rem 1.25rem;
-            border-radius: 8px;
-            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
-            font-size: 0.9rem;
+            border-radius: var(--radius-ctrl);
+            box-shadow: var(--shadow-modal);
+            font-size: 0.875rem;
             font-weight: 600;
             animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         }
 
-        
-        
+        .toast-success { border-left: 3px solid var(--profit); }
+        .toast-warning { border-left: 3px solid var(--warn); }
+        .toast-error { border-left: 3px solid var(--danger); }
+        .toast-info { border-left: 3px solid var(--accent); }
 
         @keyframes slideUp {
             from { opacity: 0; transform: translateY(15px); }
@@ -914,7 +276,7 @@ body.theme-scanner {
         }
 
 /* ------------------------------------------------------------------------------
-   2. TRADING BOT DESKS & MODAL STYLES (ALPHA, NIGHTHAWK, TITAN)
+   2. ALPHA AI BOT DESK & BROKER MODAL STYLES
    ------------------------------------------------------------------------------ */
 /* ==========================================
        UI ENHANCEMENTS: MODALS, HEATMAP & GAUGES
@@ -939,13 +301,13 @@ body.theme-scanner {
         to { opacity: 1; transform: scale(1); }
     }
     .broker-modal-content {
-        background: #0f172a;
-        border: 1px solid rgba(255, 255, 255, 0.15);
+        background: var(--bg-card);
+        border: 1px solid var(--border-strong);
         border-radius: 12px;
         width: 100%;
         max-width: 600px;
         margin: auto 0;
-        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 30px rgba(56, 189, 248, 0.1);
+        box-shadow: var(--shadow-modal);
         display: flex;
         flex-direction: column;
         max-height: calc(100vh - 2.5rem);
@@ -955,8 +317,8 @@ body.theme-scanner {
         justify-content: space-between;
         align-items: center;
         padding: 0.9rem 1.25rem;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(255, 255, 255, 0.02);
+        border-bottom: 1px solid var(--border);
+        background: var(--bg-elevated);
         flex-shrink: 0;
     }
     .broker-modal-body {
@@ -970,10 +332,10 @@ body.theme-scanner {
         width: 6px;
     }
     .broker-modal-body::-webkit-scrollbar-track {
-        background: rgba(255, 255, 255, 0.03);
+        background: transparent;
     }
     .broker-modal-body::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.2);
+        background: var(--border-strong);
         border-radius: 3px;
     }
     .broker-modal-footer {
@@ -982,8 +344,8 @@ body.theme-scanner {
         align-items: center;
         gap: 0.6rem;
         padding: 0.85rem 1.25rem;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        background: #0b1120;
+        border-top: 1px solid var(--border);
+        background: var(--bg-elevated);
         flex-wrap: wrap;
         flex-shrink: 0;
         border-bottom-left-radius: 12px;
@@ -1596,17 +958,10 @@ body.theme-scanner {
         position: sticky;
         top: 0;
         z-index: 10;
-        background: rgba(13, 20, 36, 0.96) !important;
+        background: var(--bg-elevated) !important;
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-    }
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: var(--text-muted);
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
     }
 
     .config-tip {
@@ -1944,57 +1299,7 @@ body.theme-scanner {
     }
 
 /* ------------------------------------------------------------------------------
-   3. AFTER-HOURS STRESS SIMULATION & REGIME BADGES (NIGHTHAWK)
-   ------------------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------------------
-   4. SWING TRADING STRATEGY BADGES & SCORECARD (TITAN)
-   ------------------------------------------------------------------------------ */
-/* Swing Desk Specific Styles */
-.strategy-card {
-    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-}
-.strategy-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-}
-.badge-vortex {
-    background: rgba(56, 189, 248, 0.15);
-    color: #38bdf8;
-    border: 1px solid rgba(56, 189, 248, 0.3);
-}
-.badge-anchor {
-    background: rgba(0, 240, 144, 0.15);
-    color: #00f090;
-    border: 1px solid rgba(0, 240, 144, 0.3);
-}
-.badge-titan {
-    background: rgba(168, 85, 247, 0.15);
-    color: #c084fc;
-    border: 1px solid rgba(168, 85, 247, 0.3);
-}
-.badge-surge {
-    background: rgba(251, 191, 36, 0.15);
-    color: #fbbf24;
-    border: 1px solid rgba(251, 191, 36, 0.3);
-}
-.badge-confluence {
-    background: linear-gradient(135deg, rgba(168, 85, 247, 0.25), rgba(232, 121, 249, 0.25));
-    color: #e879f9;
-    border: 1px solid #e879f9;
-    font-weight: 800;
-}
-
-/* ------------------------------------------------------------------------------
-   5. COMPACT BOT STATUS STRIP (DASHBOARD MERGED VIEW)
-   ------------------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------------------
-   6. REDESIGNED ORDER TICKET: SEGMENTED CONTROLS & QUICK SIZES
-   ------------------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------------------
-   7. NIFTY 50 HEATMAP & SIGNAL RADAR
+   3. NIFTY 50 HEATMAP & SIGNAL RADAR
    ------------------------------------------------------------------------------ */
 
 .radar-filter-chip:hover, .radar-filter-chip.active {
@@ -2062,111 +1367,16 @@ body.theme-scanner {
 .heatmap-tile.neutral { background: #1e293b; color: #94a3b8; }
 
 /* ------------------------------------------------------------------------------
-   8. SKELETON SHIMMER LOADERS
+   4. SKELETON SHIMMER LOADERS
    ------------------------------------------------------------------------------ */
 @keyframes shimmer {
     0% { background-position: -200% 0; }
     100% { background-position: 200% 0; }
 }
 
-/* ------------------------------------------------------------------------------
-   9. MOBILE BOTTOM NAVIGATION & RESPONSIVE BREAKPOINTS
-   ------------------------------------------------------------------------------ */
-.mobile-bottom-nav {
-    display: none;
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 58px;
-    background: rgba(10, 14, 24, 0.98);
-    border-top: 1px solid var(--border);
-    backdrop-filter: blur(14px);
-    z-index: 9999;
-    justify-content: space-around;
-    align-items: center;
-    padding: 0 0.5rem;
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
-}
-
-.mobile-nav-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-decoration: none;
-    color: var(--text-muted);
-    font-size: 0.65rem;
-    font-weight: 700;
-    gap: 3px;
-    transition: color 0.15s ease;
-    flex: 1;
-    text-align: center;
-}
-
-.mobile-nav-item i {
-    font-size: 1.1rem;
-}
-
-.mobile-nav-item.active {
-    color: var(--accent-current);
-}
-
 @media (max-width: 1024px) {
-    .app-sidebar {
-        position: fixed;
-        left: 0;
-        top: 0;
-        bottom: 0;
-        transform: translateX(-100%);
-        box-shadow: 14px 0 40px rgba(0, 0, 0, 0.8);
-    }
-    .app-sidebar.open {
-        transform: translateX(0);
-    }
-    .sidebar-close-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .sidebar-toggle-btn {
-        display: inline-flex;
-    }
-    .sidebar-backdrop.active {
-        display: block;
-    }
     .grid-layout {
         grid-template-columns: 1fr !important;
-    }
-}
-
-@media (max-width: 768px) {
-    body {
-        padding-bottom: 64px; /* Space for bottom nav */
-    }
-    .mobile-bottom-nav {
-        display: flex;
-    }
-    .desk-nav-pills {
-        display: none;
-    }
-    .app-topbar {
-        padding: 0.35rem 0.65rem;
-    }
-    .header-stat-strip {
-        padding: 0.25rem 0.5rem;
-        gap: 0.5rem;
-    }
-    .stat-chip {
-        padding: 0.22rem 0.5rem;
-        gap: 0.35rem;
-    }
-    .stat-chip-val {
-        font-size: 0.8rem;
-    }
-    .btn-master-killswitch {
-        padding: 0.35rem 0.65rem;
-        font-size: 0.72rem;
     }
 }
 

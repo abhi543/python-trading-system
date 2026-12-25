@@ -8,61 +8,88 @@
         display: flex;
         flex-direction: column;
         gap: 16px;
+        padding-bottom: 16px;
     }
 
-    /* Row 1: Account Summary */
+    /* ==========================================================================
+       ROW 1: HERO ACCOUNT SUMMARY STRIP
+       ========================================================================== */
+    .account-summary-section {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
     .account-summary-grid {
         display: grid;
-        grid-template-columns: 2fr 1fr;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
         gap: 16px;
     }
 
     .hero-equity-card {
-        padding: 20px;
+        padding: 20px 22px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: 20px;
+        position: relative;
+        overflow: hidden;
+        background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-elevated) 100%);
     }
 
     .hero-label {
         font-size: 11px;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.06em;
+        letter-spacing: 0.07em;
         color: var(--text-muted);
         margin-bottom: 6px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
     }
 
     .hero-value {
         font-family: var(--font-mono);
         font-variant-numeric: tabular-nums;
-        font-size: 30px;
-        font-weight: 700;
-        letter-spacing: -0.02em;
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: -0.025em;
         color: var(--text);
-        line-height: 1.15;
+        line-height: 1.1;
     }
 
     .hero-delta-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
-        margin-top: 8px;
+        margin-top: 10px;
+    }
+
+    .hero-account-tag {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted);
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+        background: var(--bg-card);
+        border: 1px solid var(--border);
     }
 
     .delta-chip {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 3px 8px;
+        padding: 3px 9px;
         border-radius: var(--radius-pill);
         font-family: var(--font-mono);
         font-variant-numeric: tabular-nums;
-        font-size: 12px;
-        font-weight: 600;
+        font-size: 11px;
+        font-weight: 700;
         background: var(--profit-soft);
         color: var(--profit);
+        white-space: nowrap;
     }
 
     .delta-chip.negative {
@@ -70,24 +97,47 @@
         color: var(--loss);
     }
 
+    .sparkline-wrap {
+        text-align: right;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+    }
+
     .day-pnl-card {
-        padding: 20px;
+        padding: 20px 22px;
         display: flex;
         flex-direction: column;
         justify-content: center;
+        background: var(--bg-card);
+    }
+
+    .day-pnl-sub {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 8px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
     }
 
     .secondary-metrics-strip {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 12px;
     }
 
     .metric-mini-card {
-        padding: 12px 16px;
+        padding: 13px 16px;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 5px;
+        transition: border-color 0.15s ease;
+    }
+
+    .metric-mini-card:hover {
+        border-color: var(--border-strong);
     }
 
     .metric-mini-label {
@@ -101,15 +151,17 @@
     .metric-mini-val {
         font-family: var(--font-mono);
         font-variant-numeric: tabular-nums;
-        font-size: 16px;
+        font-size: 17px;
         font-weight: 700;
         color: var(--text);
     }
 
-    /* Row 2: Chart (70%) + Order Ticket (30%) */
+    /* ==========================================================================
+       ROW 2: CHART (MAIN) + RIGHT RAIL (ORDER TICKET + AI FORECAST)
+       ========================================================================== */
     .terminal-main-grid {
         display: grid;
-        grid-template-columns: minmax(0, 7fr) minmax(300px, 3fr);
+        grid-template-columns: minmax(0, 1fr) 360px;
         gap: 16px;
         align-items: stretch;
     }
@@ -118,6 +170,7 @@
         display: flex;
         flex-direction: column;
         overflow: hidden;
+        min-height: 540px;
     }
 
     .chart-card-header {
@@ -128,11 +181,13 @@
         align-items: center;
         justify-content: space-between;
         gap: 12px;
+        background: var(--bg-card);
     }
 
     .symbol-selector-wrap {
         position: relative;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 12px;
     }
@@ -141,7 +196,7 @@
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        padding: 6px 12px;
+        padding: 7px 12px;
         border-radius: var(--radius-ctrl);
         background: var(--bg-elevated);
         border: 1px solid var(--border);
@@ -150,23 +205,34 @@
         font-size: 14px;
         font-weight: 700;
         cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
     }
 
     .symbol-picker-btn:hover {
         border-color: var(--accent);
     }
 
+    .symbol-nse-tag {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        letter-spacing: 0.04em;
+    }
+
     .symbol-dropdown {
         position: absolute;
         top: calc(100% + 6px);
         left: 0;
-        width: 280px;
+        width: 300px;
         background: var(--bg-card);
         border: 1px solid var(--border-strong);
         border-radius: var(--radius-card);
         box-shadow: var(--shadow-modal);
         z-index: 500;
-        padding: 8px;
+        padding: 10px;
         display: none;
     }
 
@@ -175,17 +241,46 @@
     }
 
     .symbol-dropdown-list {
-        max-height: 240px;
+        max-height: 250px;
         overflow-y: auto;
-        margin-top: 6px;
+        margin-top: 8px;
         display: flex;
         flex-direction: column;
         gap: 2px;
     }
 
+    .symbol-dropdown-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text);
+        cursor: pointer;
+        text-align: left;
+        transition: background 0.12s ease;
+    }
+
+    .symbol-dropdown-item:hover {
+        background: var(--bg-elevated);
+    }
+
+    .symbol-dropdown-item-name {
+        font-size: 11px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 160px;
+    }
+
     .quote-price-group {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: 8px;
     }
 
@@ -193,7 +288,7 @@
         font-family: var(--font-mono);
         font-variant-numeric: tabular-nums;
         font-size: 20px;
-        font-weight: 700;
+        font-weight: 800;
         color: var(--text);
     }
 
@@ -223,6 +318,9 @@
         padding: 5px 9px;
         border-radius: 6px;
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
         transition: all 0.15s ease;
     }
 
@@ -235,8 +333,21 @@
         color: #ffffff;
     }
 
+    .overlay-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        display: inline-block;
+        opacity: 0.75;
+    }
+
+    .pill-btn.active .overlay-dot {
+        background: #ffffff !important;
+        opacity: 1;
+    }
+
     .chart-tooltip-bar {
-        padding: 6px 16px;
+        padding: 7px 16px;
         border-bottom: 1px solid var(--border);
         background: var(--bg-elevated);
         font-family: var(--font-mono);
@@ -245,15 +356,24 @@
         color: var(--text-muted);
         display: flex;
         flex-wrap: wrap;
-        gap: 14px;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .chart-tooltip-bar strong {
+        color: var(--text);
+        font-weight: 600;
     }
 
     #chart-container {
         width: 100%;
-        height: 420px;
+        flex: 1;
+        min-height: 440px;
     }
 
-    /* Order Ticket */
+    /* ==========================================================================
+       RIGHT RAIL: ORDER TICKET + AI FUTURE FORECAST
+       ========================================================================== */
     .order-ticket-card {
         padding: 16px;
         display: flex;
@@ -261,10 +381,51 @@
         gap: 14px;
     }
 
+    .ticket-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .ticket-title {
+        font-size: 13px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text);
+    }
+
+    .ticket-max-badge {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+    }
+
+    .mobile-sheet-close-btn {
+        display: none;
+        border: 1px solid var(--border);
+        background: var(--bg-elevated);
+        color: var(--text-muted);
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
     .side-toggle {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 6px;
+        gap: 4px;
         background: var(--bg-elevated);
         padding: 4px;
         border-radius: var(--radius-ctrl);
@@ -272,7 +433,7 @@
     }
 
     .side-btn {
-        padding: 9px;
+        padding: 9px 8px;
         border-radius: 6px;
         border: none;
         background: transparent;
@@ -284,9 +445,13 @@
         transition: all 0.15s ease;
     }
 
+    .side-btn:hover {
+        color: var(--text);
+    }
+
     .side-btn.active-buy {
         background: var(--profit);
-        color: #062112;
+        color: #052212;
     }
 
     .side-btn.active-sell {
@@ -303,6 +468,7 @@
         margin-bottom: 5px;
         display: flex;
         justify-content: space-between;
+        align-items: center;
     }
 
     .qty-preset-row {
@@ -322,6 +488,7 @@
         font-size: 11px;
         font-weight: 600;
         cursor: pointer;
+        transition: all 0.12s ease;
     }
 
     .qty-preset-btn:hover {
@@ -346,7 +513,113 @@
         align-items: center;
     }
 
-    /* Row 3: Positions & Audit Log */
+    .order-submit-cta {
+        background: var(--profit);
+        border-color: var(--profit);
+        color: #052212;
+        font-weight: 700;
+        padding: 11px;
+        width: 100%;
+        justify-content: center;
+    }
+
+    .order-submit-cta:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    /* AI Forecast Sub-Card */
+    .ai-forecast-card {
+        margin-top: 2px;
+        padding: 14px;
+        border-radius: var(--radius-ctrl);
+        border: 1px solid var(--border-strong);
+        background: var(--bg-elevated);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .ai-forecast-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .ai-forecast-title {
+        font-size: 12px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--accent);
+    }
+
+    .ai-target-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .ai-target-label {
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 2px;
+    }
+
+    .ai-target-price {
+        font-size: 20px;
+        font-weight: 800;
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        color: var(--text);
+        line-height: 1.1;
+    }
+
+    .ai-meta-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11px;
+        color: var(--text-muted);
+        padding: 6px 8px;
+        border-radius: 6px;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+    }
+
+    .ai-prob-track {
+        height: 6px;
+        border-radius: 999px;
+        background: var(--loss-soft);
+        overflow: hidden;
+    }
+
+    .ai-prob-fill {
+        height: 100%;
+        width: 50%;
+        background: var(--profit);
+        transition: width 0.3s ease;
+    }
+
+    .ai-drivers-text {
+        font-size: 11px;
+        color: var(--text-muted);
+        line-height: 1.4;
+    }
+
+    /* ==========================================================================
+       ROW 3: ACTIVE POSITIONS & EXECUTION AUDIT LOG
+       ========================================================================== */
+    .ledger-card {
+        overflow: hidden;
+    }
+
     .ledger-card-header {
         padding: 12px 16px;
         border-bottom: 1px solid var(--border);
@@ -355,30 +628,105 @@
         align-items: center;
         justify-content: space-between;
         gap: 10px;
+        background: var(--bg-card);
+    }
+
+    .ledger-title-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .ledger-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text);
+    }
+
+    .ledger-scroll-wrap {
+        overflow: auto;
+        max-height: 300px;
+    }
+
+    .ledger-scroll-wrap .table-pro thead th {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--bg-elevated);
+    }
+
+    .symbol-link-btn {
+        background: none;
+        border: none;
+        padding: 0;
+        color: var(--accent);
+        font-family: var(--font-mono);
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+    }
+
+    .symbol-link-btn:hover {
+        text-decoration: underline;
     }
 
     .mobile-ticket-fab {
         display: none;
     }
 
-    @media (max-width: 1080px) {
+    /* ==========================================================================
+       RESPONSIVE BREAKPOINTS
+       ========================================================================== */
+    @media (max-width: 1140px) {
         .account-summary-grid {
             grid-template-columns: 1fr;
         }
         .secondary-metrics-strip {
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
         .terminal-main-grid {
             grid-template-columns: 1fr;
         }
+        .chart-card {
+            min-height: 440px;
+        }
+        #chart-container {
+            min-height: 360px;
+        }
     }
 
     @media (max-width: 768px) {
+        .terminal-stack {
+            padding-bottom: 76px;
+        }
+        .hero-equity-card {
+            padding: 16px;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        .sparkline-wrap {
+            width: 100%;
+            align-items: flex-start;
+            text-align: left;
+            padding-top: 8px;
+            border-top: 1px solid var(--border);
+        }
         .hero-value {
-            font-size: 24px;
+            font-size: 25px;
+        }
+        .day-pnl-card {
+            padding: 16px;
+        }
+        .chart-card {
+            min-height: 380px;
         }
         #chart-container {
-            height: 320px;
+            height: 300px;
+            min-height: 300px;
+        }
+        .chart-tooltip-bar {
+            gap: 10px;
+            padding: 6px 12px;
         }
         .mobile-ticket-fab {
             display: inline-flex;
@@ -386,7 +734,7 @@
             right: 16px;
             bottom: 76px;
             z-index: 1400;
-            padding: 10px 16px;
+            padding: 11px 16px;
             border-radius: var(--radius-pill);
             background: var(--accent);
             color: #ffffff;
@@ -406,16 +754,21 @@
             z-index: 1450;
             border-bottom-left-radius: 0;
             border-bottom-right-radius: 0;
-            max-height: 80vh;
+            max-height: 82vh;
             overflow-y: auto;
             box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.6);
+        }
+        .order-ticket-card.mobile-sheet-open .mobile-sheet-close-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
         }
     }
 </style>
 
 <div class="terminal-stack">
-    <!-- ROW 1: ACCOUNT SUMMARY -->
-    <section aria-label="Account Summary" style="display: flex; flex-direction: column; gap: 12px;">
+    <!-- ROW 1: HERO ACCOUNT SUMMARY STRIP -->
+    <section aria-label="Account Summary" class="account-summary-section">
         <div class="account-summary-grid">
             <!-- Hero Total Equity Card -->
             <div class="card-pro hero-equity-card">
@@ -424,11 +777,18 @@
                     <div class="hero-value tabular-num" id="term-total-equity">₹50,000.00</div>
                     <div class="hero-delta-row">
                         <span class="delta-chip" id="term-equity-delta">▲ +0.00% Today</span>
-                        <span style="font-size: 12px; color: var(--text-muted);">5X Intraday Margin Account</span>
+                        <span class="hero-account-tag">5X Intraday Margin Account</span>
                     </div>
                 </div>
-                <div style="text-align: right;">
-                    <svg id="equity-sparkline" width="140" height="48" viewBox="0 0 140 48" aria-label="30-day equity sparkline">
+                <div class="sparkline-wrap">
+                    <svg id="equity-sparkline" width="148" height="48" viewBox="0 0 140 48" aria-label="30-day equity sparkline">
+                        <defs>
+                            <linearGradient id="equitySparkFill" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="var(--profit)" stop-opacity="0.28"/>
+                                <stop offset="100%" stop-color="var(--profit)" stop-opacity="0.0"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M 2 36 L 30 34 L 58 28 L 86 30 L 114 20 L 138 14 L 138 48 L 2 48 Z" fill="url(#equitySparkFill)"/>
                         <path id="equity-sparkline-path" d="M 2 36 L 30 34 L 58 28 L 86 30 L 114 20 L 138 14" fill="none" stroke="var(--profit)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                     <div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">30D Equity Curve</div>
@@ -439,7 +799,9 @@
             <div class="card-pro day-pnl-card">
                 <div class="hero-label">Day P&amp;L</div>
                 <div class="hero-value tabular-num" id="term-day-pnl" style="font-size: 26px;">₹0.00</div>
-                <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">Realized + Unrealized Session</div>
+                <div class="day-pnl-sub">
+                    <span>Realized + Unrealized Session</span>
+                </div>
             </div>
         </div>
 
@@ -464,7 +826,7 @@
         </div>
     </section>
 
-    <!-- ROW 2: CHART (70%) + ORDER TICKET (30%) -->
+    <!-- ROW 2: TRADINGVIEW CHART + RIGHT-RAIL ORDER TICKET & AI FORECAST -->
     <section class="terminal-main-grid">
         <!-- Chart Card -->
         <div class="card-pro chart-card">
@@ -472,6 +834,7 @@
                 <div class="symbol-selector-wrap">
                     <button type="button" class="symbol-picker-btn" id="symbol-picker-btn" onclick="toggleSymbolDropdown()">
                         <span id="chart-active-symbol">RELIANCE</span>
+                        <span class="symbol-nse-tag">NSE</span>
                         <i data-lucide="chevron-down" style="width: 14px; height: 14px; color: var(--text-muted);"></i>
                     </button>
 
@@ -489,9 +852,15 @@
                 <div class="chart-controls-group">
                     <!-- Overlays -->
                     <div class="pill-group" role="group" aria-label="Chart Overlays">
-                        <button type="button" class="pill-btn" id="overlay-sma-btn" onclick="toggleOverlay('sma')">SMA 20</button>
-                        <button type="button" class="pill-btn" id="overlay-ema-btn" onclick="toggleOverlay('ema')">EMA 50</button>
-                        <button type="button" class="pill-btn" id="overlay-vwap-btn" onclick="toggleOverlay('vwap')">VWAP</button>
+                        <button type="button" class="pill-btn" id="overlay-sma-btn" onclick="toggleOverlay('sma')">
+                            <span class="overlay-dot" style="background: #4c8dff;"></span>SMA 20
+                        </button>
+                        <button type="button" class="pill-btn" id="overlay-ema-btn" onclick="toggleOverlay('ema')">
+                            <span class="overlay-dot" style="background: #f59e0b;"></span>EMA 50
+                        </button>
+                        <button type="button" class="pill-btn" id="overlay-vwap-btn" onclick="toggleOverlay('vwap')">
+                            <span class="overlay-dot" style="background: #a855f7;"></span>VWAP
+                        </button>
                     </div>
 
                     <!-- Timeframe Pills -->
@@ -517,14 +886,17 @@
             <div id="chart-container"></div>
         </div>
 
-        <!-- Order Ticket Card -->
+        <!-- Right Rail: Order Ticket + AI Future Forecast -->
         <div class="card-pro order-ticket-card" id="order-ticket-card">
-            <div style="display: flex; align-items: center; justify-content: space-between;">
-                <span style="font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+            <div class="ticket-header">
+                <span class="ticket-title">
                     <i data-lucide="zap" style="width: 15px; height: 15px; color: var(--accent);"></i>
                     Order Ticket
                 </span>
-                <span style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);" id="ticket-max-qty">Max: -- sh</span>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <span class="ticket-max-badge" id="ticket-max-qty">Max: -- sh</span>
+                    <button type="button" class="mobile-sheet-close-btn" onclick="toggleMobileOrderSheet()">Close</button>
+                </div>
             </div>
 
             <form id="order-form" onsubmit="submitTerminalOrder(event)" style="display: flex; flex-direction: column; gap: 12px;">
@@ -541,7 +913,7 @@
                 <div>
                     <label class="ticket-field-label" for="order-qty">
                         <span>Quantity</span>
-                        <span id="ticket-ltp-hint">LTP: ₹0.00</span>
+                        <span id="ticket-ltp-hint" class="tabular-num">LTP: ₹0.00</span>
                     </label>
                     <input type="number" id="order-qty" class="pro-input tabular-num" value="1" min="1" step="1" oninput="updateOrderSummary()" required>
                     <div class="qty-preset-row">
@@ -574,15 +946,15 @@
                     </div>
                 </div>
 
-                <button type="submit" id="order-submit-btn" class="pro-btn" style="background: var(--profit); border-color: var(--profit); color: #052212; font-weight: 700; padding: 11px;">
+                <button type="submit" id="order-submit-btn" class="pro-btn order-submit-cta">
                     BUY RELIANCE.NS
                 </button>
             </form>
 
             <!-- AI Future Prediction Card (Next 30-60 Min) -->
-            <div id="ai-forecast-box" style="margin-top: 14px; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-elevated); display: flex; flex-direction: column; gap: 8px;">
-                <div style="display: flex; align-items: center; justify-content: space-between;">
-                    <span style="font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; color: var(--accent);">
+            <div id="ai-forecast-box" class="ai-forecast-card">
+                <div class="ai-forecast-header">
+                    <span class="ai-forecast-title">
                         <i data-lucide="sparkles" style="width: 14px; height: 14px;"></i>
                         AI Future Forecast
                     </span>
@@ -591,28 +963,33 @@
                         <button type="button" class="pill-btn" id="ai-h-60" onclick="setAiHorizon(60)" style="padding: 2px 7px; font-size: 10px;">60m</button>
                     </div>
                 </div>
-                <div style="display: flex; align-items: baseline; justify-content: space-between;">
+
+                <div class="ai-target-row">
                     <div>
-                        <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">Predicted Target</div>
-                        <div id="ai-pred-price" class="tabular-num" style="font-size: 18px; font-weight: 800; font-family: var(--font-mono);">₹--</div>
+                        <div class="ai-target-label">Predicted Target</div>
+                        <div id="ai-pred-price" class="ai-target-price tabular-num">₹--</div>
                     </div>
                     <span id="ai-pred-ret" class="delta-chip tabular-num">--</span>
                 </div>
-                <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted);">
+
+                <div class="ai-meta-row">
                     <span>Range: <strong id="ai-pred-range" class="tabular-num" style="color: var(--text);">--</strong></span>
                     <span>OOS Acc: <strong id="ai-oos-acc" class="tabular-num" style="color: var(--text);">--</strong></span>
                 </div>
+
                 <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <div style="display: flex; justify-content: space-between; font-size: 10px; font-family: var(--font-mono);">
+                    <div style="display: flex; justify-content: space-between; font-size: 10px; font-family: var(--font-mono); font-variant-numeric: tabular-nums;">
                         <span style="color: var(--profit);">UP <strong id="ai-prob-up">--%</strong></span>
                         <span style="color: var(--loss);">DOWN <strong id="ai-prob-down">--%</strong></span>
                     </div>
-                    <div style="height: 6px; border-radius: 999px; background: rgba(239, 68, 68, 0.35); overflow: hidden;">
-                        <div id="ai-prob-bar" style="height: 100%; width: 50%; background: var(--profit); transition: width 0.3s ease;"></div>
+                    <div class="ai-prob-track">
+                        <div id="ai-prob-bar" class="ai-prob-fill"></div>
                     </div>
                 </div>
-                <div id="ai-top-drivers" style="font-size: 10px; color: var(--text-muted); line-height: 1.35;">Scanning intraday bars...</div>
-                <button type="button" class="pro-btn" onclick="applyAiSlTp()" style="padding: 6px 10px; font-size: 11px; justify-content: center;">
+
+                <div id="ai-top-drivers" class="ai-drivers-text">Scanning intraday bars...</div>
+
+                <button type="button" class="pro-btn" onclick="applyAiSlTp()" style="padding: 7px 10px; font-size: 11px; justify-content: center; width: 100%;">
                     Apply AI SL &amp; Target
                 </button>
             </div>
@@ -620,10 +997,10 @@
     </section>
 
     <!-- ROW 3: TOP-DOWN SCROLLABLE ACTIVE POSITIONS & EXECUTION AUDIT LOG -->
-    <section class="card-pro" style="overflow: hidden;">
+    <section class="card-pro ledger-card">
         <div class="ledger-card-header">
-            <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="font-size: 14px; font-weight: 700;">Active Positions</span>
+            <div class="ledger-title-group">
+                <span class="ledger-title">Active Positions</span>
                 <span class="delta-chip" id="positions-count-badge" style="background: var(--accent-soft); color: var(--accent);">0</span>
             </div>
             <button type="button" class="pro-btn pro-btn-danger" id="exit-all-positions-btn" onclick="exitAllTerminalPositions()" style="padding: 6px 12px; font-size: 12px;">
@@ -631,7 +1008,7 @@
                 <span>Square Off All</span>
             </button>
         </div>
-        <div style="overflow-x: auto; max-height: 300px;">
+        <div class="ledger-scroll-wrap">
             <table class="table-pro">
                 <thead>
                     <tr>
@@ -653,15 +1030,15 @@
         </div>
     </section>
 
-    <section class="card-pro" style="overflow: hidden;">
+    <section class="card-pro ledger-card">
         <div class="ledger-card-header">
-            <span style="font-size: 14px; font-weight: 700;">Execution Audit Log</span>
+            <span class="ledger-title">Execution Audit Log</span>
             <button type="button" class="pro-btn" onclick="loadTrades()" style="padding: 5px 10px; font-size: 12px;">
                 <i data-lucide="refresh-cw" style="width: 13px; height: 13px;"></i>
                 <span>Refresh</span>
             </button>
         </div>
-        <div style="overflow-x: auto; max-height: 280px;">
+        <div class="ledger-scroll-wrap" style="max-height: 280px;">
             <table class="table-pro">
                 <thead>
                     <tr>
@@ -927,13 +1304,14 @@
             if (d.error) {
                 priceEl.textContent = '₹--';
                 retEl.textContent = 'N/A';
+                retEl.className = 'delta-chip tabular-num negative';
                 drvEl.textContent = d.error;
                 return;
             }
             priceEl.textContent = `₹${Number(d.predicted_price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
             const ret = Number(d.predicted_return_pct || 0);
             retEl.textContent = `${ret >= 0 ? '+' : ''}${ret.toFixed(2)}%`;
-            retEl.className = `delta-chip tabular-num ${ret >= 0 ? 'up' : 'down'}`;
+            retEl.className = `delta-chip tabular-num ${ret < 0 ? 'negative' : ''}`;
             rangeEl.textContent = `₹${d.low_band} – ₹${d.high_band}`;
             oosEl.textContent = `${d.oos_accuracy_pct}%`;
             upEl.textContent = `${d.prob_up}%`;
@@ -981,9 +1359,9 @@
             const sym = typeof s === 'string' ? s : s.symbol;
             const name = typeof s === 'string' ? '' : (s.name || '');
             return `
-                <button type="button" class="sidebar-item" onclick="window.selectSymbol('${sym}')" style="justify-content: space-between; padding: 7px 10px;">
-                    <span style="font-family: var(--font-mono); font-weight: 700;">${sym.replace('.NS', '')}</span>
-                    <span style="font-size: 11px; color: var(--text-muted);">${name}</span>
+                <button type="button" class="symbol-dropdown-item" onclick="window.selectSymbol('${sym}')">
+                    <span style="font-family: var(--font-mono); font-weight: 700; font-size: 12px;">${sym.replace('.NS', '')}</span>
+                    <span class="symbol-dropdown-item-name">${name}</span>
                 </button>
             `;
         }).join('');
@@ -1129,7 +1507,7 @@
             const exitSide = side === 'SHORT' || qty < 0 ? 'BUY' : 'SELL';
             return `
                 <tr>
-                    <td data-label="Symbol"><button type="button" onclick="window.selectSymbol('${sym}')" style="background:none;border:none;color:var(--accent);font-family:var(--font-mono);font-weight:700;cursor:pointer;">${sym.replace('.NS', '')}</button></td>
+                    <td data-label="Symbol"><button type="button" class="symbol-link-btn" onclick="window.selectSymbol('${sym}')">${sym.replace('.NS', '')}</button></td>
                     <td data-label="Side"><span class="delta-chip ${side === 'SHORT' ? 'negative' : ''}">${side}</span></td>
                     <td data-label="Qty" class="num">${Math.abs(qty)}</td>
                     <td data-label="Avg Entry" class="num">${window.formatINR(entry)}</td>
@@ -1202,6 +1580,14 @@
             console.error('Trades load error:', e);
         }
     };
+
+    document.addEventListener('click', (e) => {
+        const dd = document.getElementById('symbol-dropdown');
+        const btn = document.getElementById('symbol-picker-btn');
+        if (dd && dd.classList.contains('open') && !dd.contains(e.target) && (!btn || !btn.contains(e.target))) {
+            dd.classList.remove('open');
+        }
+    });
 
     document.addEventListener('DOMContentLoaded', async () => {
         initTerminalChart();

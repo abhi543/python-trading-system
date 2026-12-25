@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}NIFTY Auto-Trading Bot | ALGO-TRADE Pro{% endblock %}
+{% block title %}Alpha AI Bot — 30-60m Walk-Forward ML | ALGO-TRADE Pro{% endblock %}
 
 {% block content %}
 <div class="bot-page-container">
@@ -8,37 +8,59 @@
     <div id="scanner-view-container">
 
         <!-- OPERATING HOURS RESTRICTION BANNER FOR ALPHA -->
-        <div id="alpha-market-closed-banner" style="display: none; background: rgba(255, 75, 75, 0.12); border: 1px solid rgba(255, 75, 75, 0.4); border-radius: 12px; padding: 14px 20px; margin-bottom: 1.25rem; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+        <div id="alpha-market-closed-banner" style="display: none; background: var(--loss-soft); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: var(--radius-card); padding: 14px 20px; margin-bottom: 1.25rem; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 14px;">
-                <div style="width: 40px; height: 40px; border-radius: 8px; background: rgba(255, 75, 75, 0.2); display: flex; align-items: center; justify-content: center; color: #ff7575; font-size: 1.25rem;">
-                    <i class="fa-solid fa-moon"></i>
+                <div style="width: 40px; height: 40px; border-radius: var(--radius-ctrl); background: rgba(239, 68, 68, 0.18); display: flex; align-items: center; justify-content: center; color: var(--loss); font-size: 1.15rem;">
+                    <i class="fa-solid fa-clock"></i>
                 </div>
                 <div>
-                    <div style="font-weight: 800; font-size: 0.95rem; color: #ff7575; letter-spacing: 0.03em;">NSE MARKET IS CLOSED — BOT ALPHA IS SLEEPING</div>
-                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">ALPHA can run <strong>ONLY</strong> during live market hours (Mon–Fri 09:15 AM – 03:00 PM IST). To run strategies and simulations after hours, switch to <strong>NIGHTHAWK</strong>.</div>
+                    <div style="font-weight: 800; font-size: 0.92rem; color: var(--loss); letter-spacing: 0.03em;">NSE MARKET IS CLOSED — ALPHA AI AUTO-SCHEDULE PAUSED</div>
+                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Alpha AI runs autonomously during live NSE market hours (<strong>Mon–Fri 09:15 AM – 03:00 PM IST</strong>). Outside market hours, review Closed Trades, Daily P&amp;L Calendar, or export today's Excel Report.</div>
                 </div>
             </div>
-            <a href="/bot-after-hours" class="btn-sm" style="background: linear-gradient(135deg, #ffd166, #f39c12); color: #07090e; font-weight: 800; text-decoration: none; padding: 9px 18px; border-radius: 8px; white-space: nowrap; box-shadow: 0 4px 12px rgba(255, 209, 102, 0.25);">
-                <i class="fa-solid fa-moon"></i> OPEN NIGHTHAWK (NIGHT BOT) &rarr;
+            <a href="/api/bot/daily-report/excel" class="btn-sm" style="background: var(--profit); color: #07090e; font-weight: 800; text-decoration: none; padding: 9px 16px; border-radius: var(--radius-ctrl); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-file-excel"></i> EXPORT DAILY EXCEL REPORT
             </a>
         </div>
 
         <!-- HERO / BOT CONTROL HEADER -->
-        <div class="bot-hero-card">
+        <div class="bot-hero-card alpha-hero-upgraded">
             <div class="bot-hero-info">
                 <div class="bot-status-header">
                     <span class="bot-status-badge status-stopped" id="bot-status-indicator">
                         <span class="bot-dot"></span>
                         <span id="bot-status-text">OFFLINE / STOPPED</span>
                     </span>
-                    <span class="bot-badge-outline" style="color: #00f090; border-color: rgba(0, 240, 144, 0.4); font-weight: 800;"><i class="fa-solid fa-sun" style="color: #00f090;"></i> BOT ALPHA • LIVE DAY ENGINE</span>
-                    <span class="bot-badge-outline"><i class="fa-solid fa-bolt"></i> NIFTY 200 / 50 MULTI-BASKET</span>
-                    <span class="bot-badge-outline" style="color: #00f090; border-color: rgba(0, 240, 144, 0.4);"><i class="fa-solid fa-bolt"></i> 5X NSE LEVERAGE</span>
-                    <span class="bot-badge-outline" id="bot-session-badge"><i class="fa-solid fa-sun" style="color: var(--green);"></i> SESSION: LIVE NSE MARKET SESSION</span>
+                    <span class="bot-badge-outline alpha-mode-pill"><i class="fa-solid fa-brain"></i> AI FUTURE PREDICTION • 30–60M WALK-FORWARD ML</span>
+                    <span class="bot-badge-outline"><i class="fa-solid fa-bolt"></i> NIFTY 200 / TOP TURNOVER</span>
+                    <span class="bot-badge-outline" style="color: var(--profit); border-color: rgba(34, 197, 94, 0.35);"><i class="fa-solid fa-bolt"></i> 5X NSE LEVERAGE</span>
+                    <span class="bot-badge-outline" id="bot-session-badge"><i class="fa-solid fa-sun" style="color: var(--profit);"></i> AUTO-SCHEDULE: 09:15–15:00 IST</span>
                     <span class="bot-badge-outline" id="bot-interval-badge"><i class="fa-solid fa-clock"></i> CYCLE: 60s (1m)</span>
                 </div>
-                <h1 class="bot-title"><i class="fa-solid fa-sun" style="color: #00f090;"></i> BOT ALPHA — Algorithmic Live Trading Station</h1>
-                <p class="bot-subtitle">Autonomous multi-asset strategy scanner & live execution engine for NIFTY 200 & NIFTY 50 during regular NSE market hours (9:15 AM – 3:00 PM).</p>
+                <h1 class="bot-title"><i class="fa-solid fa-microchip" style="color: var(--profit);"></i> Alpha AI — Walk-Forward ML Trading Engine</h1>
+                <p class="bot-subtitle">Autonomous 30–60m Ridge-Regularized Walk-Forward ML predictor across NIFTY 200 &amp; Top Turnover equities with strict risk-reward &amp; 09:15–15:00 IST auto-schedule.</p>
+
+                <!-- 5-DAY PROFIT STREAK & EXCEL REPORT STRIP -->
+                <div class="alpha-streak-strip" id="alpha-streak-card">
+                    <div class="streak-left">
+                        <span class="streak-label"><i class="fa-solid fa-fire" style="color: var(--warn);"></i> 5-DAY PROFIT STREAK</span>
+                        <div class="streak-dots" id="alpha-streak-dots" title="Consecutive profitable trading days toward 5-day live readiness">
+                            <span class="streak-dot"></span>
+                            <span class="streak-dot"></span>
+                            <span class="streak-dot"></span>
+                            <span class="streak-dot"></span>
+                            <span class="streak-dot"></span>
+                        </div>
+                        <span class="streak-count tabular-nums" id="alpha-streak-count">0 / 5 Days</span>
+                        <span class="streak-status-pill" id="alpha-streak-ready-badge">Building Streak</span>
+                    </div>
+                    <div class="streak-right">
+                        <span class="schedule-pill"><i class="fa-regular fa-clock"></i> Auto-Schedule: 09:15–15:00 IST</span>
+                        <a href="/api/bot/daily-report/excel" id="btn-export-daily-excel" class="btn-excel-report" title="Download Alpha AI Daily Excel Report (.xlsx) with 5-day streak &amp; learning stats">
+                            <i class="fa-solid fa-file-excel"></i> Daily Excel Report (.xlsx)
+                        </a>
+                    </div>
+                </div>
 
                 <!-- 1-MINUTE LIVE SWEEP PROGRESS BAR -->
                 <div class="sweep-progress-container" id="sweep-progress-box">
@@ -88,8 +110,8 @@
                 <button id="bot-reset-restart-btn" class="btn-bot-scan" style="border-color: rgba(167, 139, 250, 0.5); color: #c4b5fd; font-weight: 700;" onclick="resetAndRestartBot()" title="Square off all positions, reset desk to ₹20,000 and restart bot">
                     <i class="fa-solid fa-arrows-rotate"></i> RESET &amp; RESTART BOT
                 </button>
-                <button id="bot-stop-both-btn" class="btn-bot-scan" style="border-color: rgba(239, 68, 68, 0.6); background: linear-gradient(135deg, rgba(239, 68, 68, 0.16) 0%, rgba(185, 28, 28, 0.28) 100%); color: #ff6b6b; font-weight: 800;" onclick="globalStopBothBots()" title="Emergency Kill Switch: Stop both ALPHA and NIGHTHAWK bots immediately">
-                    <i class="fa-solid fa-power-off"></i> STOP BOTH BOTS
+                <button id="bot-stop-both-btn" class="btn-bot-scan" style="border-color: rgba(239, 68, 68, 0.55); background: var(--loss-soft); color: var(--loss); font-weight: 800;" onclick="globalStopBothBots()" title="Emergency Kill Switch: Halt Alpha AI Bot immediately">
+                    <i class="fa-solid fa-power-off"></i> HALT ALPHA AI
                 </button>
             </div>
         </div>
@@ -110,7 +132,7 @@
 
             <!-- LIVE CONFIG SUMMARY RIBBON (VISIBLE ALWAYS) -->
             <div class="config-summary-ribbon" id="config-summary-ribbon">
-                <span class="cfg-pill pill-strat" id="ribbon-strat"><i class="fa-solid fa-brain"></i> Strategy: <strong>1-2-3 Reversal Map</strong></span>
+                <span class="cfg-pill pill-strat" id="ribbon-strat"><i class="fa-solid fa-brain"></i> Strategy: <strong>AI Future Prediction (30m)</strong></span>
                 <span class="cfg-pill pill-universe" id="ribbon-universe"><i class="fa-solid fa-layer-group"></i> Universe: <strong>NIFTY 200</strong></span>
                 <span class="cfg-pill pill-capital" id="ribbon-capital"><i class="fa-solid fa-bolt" style="color: var(--green);"></i> 5x Leverage: <strong>₹5,000 Margin (₹25,000 Exposure)</strong></span>
                 <span class="cfg-pill pill-sl" id="ribbon-sl"><i class="fa-solid fa-shield-halved"></i> SL: <strong>Pattern Stop (Point 3)</strong></span>
@@ -282,9 +304,45 @@
         <!-- MAIN TWO-COLUMN SPLIT: PORTFOLIO LEDGER ON LEFT, TERMINAL ON RIGHT -->
         <div class="bot-main-layout">
             
-            <!-- LEFT COLUMN: PORTFOLIO LEDGER & POSITIONS -->
+            <!-- LEFT COLUMN: LIVE AI FORECASTS, TECHNICAL RADAR & PORTFOLIO LEDGER -->
             <div class="bot-left-col">
-                
+
+                <!-- LIVE AI FUTURE FORECASTS (30-60m WALK-FORWARD ML) -->
+                <div class="bot-section-card ai-forecasts-card" id="ai-forecasts-card">
+                    <div class="section-card-header">
+                        <div>
+                            <h3><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--accent);"></i> Live AI Future Forecasts <span class="ai-horizon-badge">30–60m Walk-Forward ML</span></h3>
+                            <span class="card-caption">Real-time Ridge-Regularized predictions, UP/DOWN probability split, OOS accuracy &amp; top feature drivers</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <span class="badge tabular-nums" id="ai-forecasts-count" style="background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-glow); font-size: 0.74rem; padding: 4px 10px; border-radius: var(--radius-pill); font-weight: 700;">0 Forecasts</span>
+                        </div>
+                    </div>
+                    <div class="table-wrapper sticky-scroll" style="max-height: 360px;">
+                        <table class="data-table sticky-header ai-forecasts-table" id="ai-forecasts-table">
+                            <thead>
+                                <tr>
+                                    <th>SYMBOL</th>
+                                    <th>CURRENT &rarr; PREDICTED</th>
+                                    <th>% MOVE</th>
+                                    <th>UP / DOWN PROBABILITY</th>
+                                    <th>OOS ACC %</th>
+                                    <th>SIGNAL</th>
+                                    <th>TOP DRIVERS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ai-forecasts-tbody">
+                                <tr>
+                                    <td colspan="7" class="text-center" style="padding: 2rem; color: var(--text-muted);">
+                                        <i class="fa-solid fa-brain" style="font-size: 1.4rem; margin-bottom: 0.5rem; color: var(--accent);"></i><br>
+                                        Waiting for Walk-Forward ML sweep. Click <strong>"SCAN BASKET NOW"</strong> or start Alpha AI to populate live 30–60m forecasts.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <!-- TECHNICAL RADAR & EXECUTION DESK -->
                 <div class="bot-section-card" id="radar-section-card">
                     <div class="section-card-header">
@@ -637,10 +695,9 @@
                                 </div>
                                 <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
                                     <span style="font-size: 0.75rem; color: var(--text-muted);"><i class="fa-solid fa-filter"></i> Desk:</span>
-                                    <select id="cal-desk-select" onchange="onCalendarDeskChange()" style="background: rgba(0,0,0,0.4); border: 1px solid var(--border); color: #fff; padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-family: var(--font-code);">
-                                        <option value="alpha" selected>Bot ALPHA (Day)</option>
-                                        <option value="all">All Desks (Unified)</option>
-                                        <option value="nighthawk">Bot NIGHTHAWK</option>
+                                    <select id="cal-desk-select" onchange="onCalendarDeskChange()" style="background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text); padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-family: var(--font-code);">
+                                        <option value="alpha" selected>Alpha AI (Live)</option>
+                                        <option value="all">All Trades</option>
                                     </select>
                                     <button class="btn-sm btn-outline" onclick="toggleCalImportDrawer()" style="border-color: rgba(56, 189, 248, 0.5); color: #38bdf8;" title="Import historical or broker Day P&amp;L">
                                         <i class="fa-solid fa-file-import"></i> Import Day P&amp;L
@@ -673,8 +730,7 @@
                                     <div class="cal-import-field">
                                         <label>Desk</label>
                                         <select id="cal-imp-desk">
-                                            <option value="ALPHA">Bot ALPHA</option>
-                                            <option value="NIGHTHAWK">Bot NIGHTHAWK</option>
+                                            <option value="ALPHA">Alpha AI</option>
                                         </select>
                                     </div>
                                     <div class="cal-import-field">
@@ -825,10 +881,10 @@
                     </div>
                     <div class="rules-body">
                         <div class="rule-item">
-                            <div class="rule-icon"><i class="fa-solid fa-draw-polygon" style="color: #ffd166;"></i></div>
+                            <div class="rule-icon"><i class="fa-solid fa-brain" style="color: var(--accent);"></i></div>
                             <div>
-                                <h4>1-2-3 Reversal Map [AGPro Series v2.1]</h4>
-                                <p>Maps confirmed Point 1 (Swing Low/High), Point 2 (Neckline), and Point 3 (Higher Low / Lower High). Confirms on Neckline break with 0-100 Reversal Score, <strong>Measured Move Target</strong> ($P1 \to P2$ height), and <strong>Point 3 Stop Loss Buffer</strong>.</p>
+                                <h4>AI Future Prediction (30–60m Walk-Forward ML)</h4>
+                                <p>Trains a Ridge-Regularized Walk-Forward ML model on multi-horizon returns, volatility, RSI, EMA spread &amp; volume impulse. Enters only when predicted move, <strong>UP/DOWN probability (&ge;58%)</strong>, and <strong>OOS Accuracy (&ge;52%)</strong> align.</p>
                             </div>
                         </div>
 
@@ -1070,6 +1126,197 @@
 </div>
 
 <!-- STYLES -->
+<style>
+    .tabular-nums { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+
+    .alpha-hero-upgraded {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
+    }
+
+    .alpha-mode-pill {
+        background: var(--accent-soft);
+        color: var(--accent);
+        border-color: var(--accent-glow);
+        font-weight: 800;
+    }
+
+    .alpha-streak-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 0.85rem;
+        padding: 0.65rem 0.9rem;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-ctrl);
+    }
+
+    .streak-left, .streak-right {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+    }
+
+    .streak-label {
+        font-size: 0.74rem;
+        font-weight: 800;
+        color: var(--text);
+        letter-spacing: 0.04em;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .streak-dots {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .streak-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--border-strong);
+        border: 1px solid var(--border);
+        transition: all 0.25s ease;
+    }
+
+    .streak-dot.filled {
+        background: var(--profit);
+        border-color: var(--profit);
+        box-shadow: 0 0 8px var(--profit-soft);
+    }
+
+    .streak-count {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: var(--text);
+    }
+
+    .streak-status-pill {
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+        background: var(--warn-soft);
+        color: var(--warn);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .streak-status-pill.ready {
+        background: var(--profit-soft);
+        color: var(--profit);
+        border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    .schedule-pill {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 8px;
+        border-radius: var(--radius-ctrl);
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+    }
+
+    .btn-excel-report {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: var(--radius-ctrl);
+        background: var(--profit-soft);
+        color: var(--profit);
+        border: 1px solid rgba(34, 197, 94, 0.4);
+        font-size: 0.74rem;
+        font-weight: 700;
+        text-decoration: none;
+        transition: all 0.2s ease;
+    }
+
+    .btn-excel-report:hover {
+        background: var(--profit);
+        color: #07090e;
+    }
+
+    .ai-forecasts-card {
+        margin-bottom: 1.25rem;
+        border: 1px solid var(--border);
+        background: var(--bg-card);
+    }
+
+    .ai-horizon-badge {
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 2px 8px;
+        margin-left: 6px;
+        border-radius: var(--radius-pill);
+        background: var(--accent-soft);
+        color: var(--accent);
+        border: 1px solid var(--accent-glow);
+        vertical-align: middle;
+    }
+
+    .ai-prob-wrap {
+        min-width: 130px;
+    }
+
+    .ai-prob-labels {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.68rem;
+        font-weight: 700;
+        margin-bottom: 3px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .ai-prob-track {
+        display: flex;
+        height: 6px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+    }
+
+    .ai-prob-up { background: var(--profit); transition: width 0.3s ease; }
+    .ai-prob-down { background: var(--loss); transition: width 0.3s ease; }
+
+    .ai-driver-chip {
+        display: inline-block;
+        font-size: 0.66rem;
+        font-weight: 600;
+        padding: 2px 6px;
+        margin: 1px 3px 1px 0;
+        border-radius: 4px;
+        background: var(--bg-elevated);
+        color: var(--text-muted);
+        border: 1px solid var(--border);
+        white-space: nowrap;
+    }
+
+    .ai-sig-badge {
+        display: inline-block;
+        font-size: 0.68rem;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+        letter-spacing: 0.03em;
+    }
+    .ai-sig-buy { background: var(--profit-soft); color: var(--profit); border: 1px solid rgba(34, 197, 94, 0.35); }
+    .ai-sig-sell { background: var(--loss-soft); color: var(--loss); border: 1px solid rgba(239, 68, 68, 0.35); }
+    .ai-sig-hold { background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border); }
+</style>
 <!-- CLIENT JAVASCRIPT FOR BOT PAGE -->
 <script>
     // ==========================================
@@ -2096,6 +2343,7 @@
         syncStrategyUIHints();
         updateConfigSummaryRibbon();
         fetchBotOverview();
+        fetchAlphaLearningStats();
 
         if (isOpen) {
             setBotActiveState(true, false);
@@ -2374,9 +2622,14 @@
         if (data.single_symbol && !document.getElementById('bot-symbol').matches(':focus')) {
             document.getElementById('bot-symbol').value = data.single_symbol;
         }
-        localStorage.setItem('nifty_bot_strategy', 'AUTO_ENSEMBLE');
+        const activeStrat = data.strategy || 'AI_FUTURE_PREDICTION';
+        localStorage.setItem('nifty_bot_strategy', activeStrat);
         const stratElUi = document.getElementById('bot-strategy');
-        if (stratElUi) stratElUi.value = 'AUTO_ENSEMBLE';
+        if (stratElUi) stratElUi.value = activeStrat;
+
+        if (Array.isArray(data.ai_forecasts)) {
+            renderAiForecasts(data.ai_forecasts);
+        }
         if (data.use_ema200_filter !== undefined) {
             document.getElementById('bot-use-ema200').checked = data.use_ema200_filter;
         }
@@ -2460,6 +2713,120 @@
         syncStrategyUIHints();
         updateConfigSummaryRibbon();
         renderLogs(data.logs || []);
+    }
+
+    async function fetchAlphaLearningStats() {
+        try {
+            const res = await fetch('/api/bot/learning-stats');
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.success) return;
+            const streak = Number(data.streak_days || 0);
+            const goal = Number(data.goal_days || 5);
+            const ready = !!data.ready_for_zerodha;
+
+            const countEl = document.getElementById('alpha-streak-count');
+            if (countEl) countEl.innerText = `${streak} / ${goal} Days`;
+
+            const dotsWrap = document.getElementById('alpha-streak-dots');
+            if (dotsWrap) {
+                const dots = dotsWrap.querySelectorAll('.streak-dot');
+                dots.forEach((d, idx) => {
+                    if (idx < streak) d.classList.add('filled');
+                    else d.classList.remove('filled');
+                });
+            }
+
+            const badgeEl = document.getElementById('alpha-streak-ready-badge');
+            if (badgeEl) {
+                if (ready) {
+                    badgeEl.innerText = 'Ready for Live';
+                    badgeEl.classList.add('ready');
+                } else {
+                    badgeEl.innerText = `${Math.max(0, goal - streak)}d to Live`;
+                    badgeEl.classList.remove('ready');
+                }
+            }
+        } catch (e) {
+            // Silent fail if stats unavailable
+        }
+    }
+
+    function renderAiForecasts(forecasts) {
+        const tbody = document.getElementById('ai-forecasts-tbody');
+        const countBadge = document.getElementById('ai-forecasts-count');
+        if (!tbody) return;
+
+        const list = Array.isArray(forecasts) ? forecasts : [];
+        if (countBadge) countBadge.innerText = `${list.length} Forecast${list.length === 1 ? '' : 's'}`;
+
+        if (list.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="7" class="text-center" style="padding: 1.75rem; color: var(--text-muted);">
+                        <i class="fa-solid fa-brain" style="font-size: 1.35rem; margin-bottom: 0.45rem; color: var(--accent);"></i><br>
+                        No AI forecasts cached yet. Click <strong>"SCAN BASKET NOW"</strong> or start Alpha AI to run 30–60m Walk-Forward ML predictions.
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        // Sort strongest absolute predicted move first
+        const sorted = [...list].sort((a, b) => Math.abs(b.predicted_return_pct || 0) - Math.abs(a.predicted_return_pct || 0));
+
+        tbody.innerHTML = sorted.map(f => {
+            const sym = (f.symbol || '').replace('.NS', '');
+            const cur = Number(f.current_price || 0);
+            const pred = Number(f.predicted_price || 0);
+            const ret = Number(f.predicted_return_pct || 0);
+            const probUp = Math.max(0, Math.min(100, Number(f.prob_up ?? 50)));
+            const probDown = Math.max(0, Math.min(100, Number(f.prob_down ?? (100 - probUp))));
+            const oos = Number(f.oos_accuracy_pct || 0);
+            const horizon = f.horizon_minutes || 30;
+            const sig = (f.signal || 'HOLD').toUpperCase();
+
+            const moveColor = ret >= 0 ? 'var(--profit)' : 'var(--loss)';
+            const sigClass = sig === 'BUY' ? 'ai-sig-buy' : (sig === 'SELL' ? 'ai-sig-sell' : 'ai-sig-hold');
+            const drivers = Array.isArray(f.top_drivers) ? f.top_drivers.slice(0, 3) : [];
+            const driverHtml = drivers.length > 0
+                ? drivers.map(d => `<span class="ai-driver-chip">${d}</span>`).join('')
+                : '<span style="color: var(--text-muted); font-size: 0.72rem;">—</span>';
+
+            return `
+                <tr>
+                    <td>
+                        <div style="font-weight: 800; color: var(--text);">${sym}</div>
+                        <div style="font-size: 0.68rem; color: var(--text-muted);">${horizon}m Horizon</div>
+                    </td>
+                    <td class="tabular-nums">
+                        <span style="color: var(--text-muted);">₹${cur.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                        <span style="color: var(--text-muted); margin: 0 4px;">&rarr;</span>
+                        <strong style="color: ${moveColor};">₹${pred.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
+                    </td>
+                    <td class="tabular-nums" style="font-weight: 800; color: ${moveColor};">
+                        ${ret >= 0 ? '+' : ''}${ret.toFixed(2)}%
+                    </td>
+                    <td>
+                        <div class="ai-prob-wrap">
+                            <div class="ai-prob-labels">
+                                <span style="color: var(--profit);">${probUp.toFixed(0)}% UP</span>
+                                <span style="color: var(--loss);">${probDown.toFixed(0)}% DN</span>
+                            </div>
+                            <div class="ai-prob-track">
+                                <div class="ai-prob-up" style="width: ${probUp.toFixed(1)}%;"></div>
+                                <div class="ai-prob-down" style="width: ${probDown.toFixed(1)}%;"></div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="tabular-nums" style="font-weight: 700; color: ${oos >= 55 ? 'var(--profit)' : 'var(--text)'};">
+                        ${oos.toFixed(1)}%
+                    </td>
+                    <td>
+                        <span class="ai-sig-badge ${sigClass}">${sig}</span>
+                    </td>
+                    <td>${driverHtml}</td>
+                </tr>`;
+        }).join('');
     }
 
     function toggleConfigDrawer() {
@@ -4549,7 +4916,7 @@
             const pnlClass = isWin ? 'text-green' : 'text-red';
             const sign = isWin ? '+' : '';
             const sideClass = (t.side === 'COVER' || t.side === 'SHORT') ? 'badge-short' : 'badge-long';
-            const deskColor = t.desk === 'NIGHTHAWK' ? '#ffd166' : (t.desk === 'TITAN' ? '#c084fc' : '#00f090');
+            const deskColor = 'var(--profit)';
 
             tr.innerHTML = `
                 <td style="font-family: var(--font-code); color: var(--text-muted); font-size: 0.78rem;">${t.time_str || (t.timestamp || '').slice(11, 19)}</td>
