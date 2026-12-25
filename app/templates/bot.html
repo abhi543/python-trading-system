@@ -315,6 +315,9 @@
                             <span class="card-caption">Real-time Ridge-Regularized predictions, UP/DOWN probability split, OOS accuracy &amp; top feature drivers</span>
                         </div>
                         <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <button type="button" id="btn-ai-dry-run" class="btn-bot-scan" onclick="runAiForecastDryRun()" style="padding: 5px 12px; font-size: 0.74rem; border-color: var(--accent-glow); color: var(--accent); font-weight: 700;">
+                                <i class="fa-solid fa-sparkles"></i> Run AI Scan (Dry-Run)
+                            </button>
                             <span class="badge tabular-nums" id="ai-forecasts-count" style="background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-glow); font-size: 0.74rem; padding: 4px 10px; border-radius: var(--radius-pill); font-weight: 700;">0 Forecasts</span>
                         </div>
                     </div>
@@ -2749,6 +2752,36 @@
             }
         } catch (e) {
             // Silent fail if stats unavailable
+        }
+    }
+
+    async function runAiForecastDryRun() {
+        const btn = document.getElementById('btn-ai-dry-run');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Scanning...';
+        }
+        try {
+            const res = await fetch('/api/bot/ai-scan-dry-run', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ horizon: 30 })
+            });
+            const data = await res.json();
+            if (data.success && Array.isArray(data.forecasts)) {
+                renderAiForecasts(data.forecasts);
+                if (typeof showToast === 'function') showToast(`AI Dry-Run complete: ${data.scanned} stocks forecasted`, 'success');
+            } else {
+                if (typeof showToast === 'function') showToast('AI Dry-Run returned no forecasts', 'warning');
+            }
+        } catch (e) {
+            if (typeof showToast === 'function') showToast('AI Dry-Run error: ' + e.message, 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
         }
     }
 

@@ -1056,6 +1056,42 @@ def ai_predict_symbol(symbol):
         return jsonify({"symbol": symbol.upper(), "error": str(e)}), 500
 
 
+@api_bp.route('/bot/ai-scan-dry-run', methods=['POST'])
+def bot_ai_scan_dry_run():
+    """Runs AI Future Prediction (30m) across top liquid NSE stocks without placing trades."""
+    from concurrent.futures import ThreadPoolExecutor
+    from app.models.trading import NIFTY_50_DEFAULT
+    from app.services.ai_predictor import AIFuturePredictor
+    from app.services.bot import bot_instance
+
+    body = request.get_json(silent=True) or {}
+    horizon_min = int(body.get('horizon', 30))
+    horizon_bars = max(3, min(12, horizon_min // 5))
+    symbols = body.get('symbols') or NIFTY_50_DEFAULT[:12]
+
+    def _run_one(sym):
+        try:
+            res = AIFuturePredictor.predict_intraday(sym, horizon_bars=horizon_bars)
+            return res if "error" not in res else None
+        except Exception:
+            return None
+
+    forecasts = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for res in pool.map(_run_one, symbols):
+            if res:
+                bot_instance.last_ai_forecasts[res["symbol"]] = res
+                forecasts.append(res)
+
+    forecasts.sort(key=lambda x: abs(x.get("predicted_return_pct", 0.0)), reverse=True)
+    return jsonify({
+        "success": True,
+        "dry_run": True,
+        "scanned": len(forecasts),
+        "forecasts": forecasts,
+    })
+
+
 
 
 
