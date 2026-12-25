@@ -129,7 +129,8 @@ class AutoTradingBot:
         if self.scan_mode in ("KRONOS_UNIVERSE", "CSV_WATCHLIST"):
             self.scan_mode = "TOP_200_TURNOVER"
         self.single_symbol = persisted.get("single_symbol", "RELIANCE.NS")
-        self.strategy = "AUTO_ENSEMBLE" if self.name == "ALPHA" else persisted.get("strategy", default_strat)
+        self.strategy = "AI_FUTURE_PREDICTION" if self.name == "ALPHA" else persisted.get("strategy", default_strat)
+        self.last_ai_forecasts = {}
         if self.name == "ALPHA":
             self.allocation_per_trade = 1000.0
             self.max_positions = 4
@@ -416,6 +417,7 @@ class AutoTradingBot:
             "scan_mode": self.scan_mode,
             "single_symbol": self.single_symbol,
             "strategy": self.strategy,
+            "ai_forecasts": list(getattr(self, "last_ai_forecasts", {}).values())[:25],
             "allocation_per_trade": self.allocation_per_trade,
             "leverage": self.leverage,
             "buying_power_per_trade": self.allocation_per_trade * self.leverage,
@@ -476,7 +478,7 @@ class AutoTradingBot:
         if "single_symbol" in config and config["single_symbol"]:
             self.single_symbol = config["single_symbol"].strip().upper()
         if self.name == "ALPHA":
-            self.strategy = "AUTO_ENSEMBLE"
+            self.strategy = "AI_FUTURE_PREDICTION"
         elif "strategy" in config and config["strategy"]:
             old_strat = self.strategy
             self.strategy = config["strategy"]
@@ -1197,9 +1199,23 @@ class AutoTradingBot:
         suggested_tp = None
         reversal_score = None
         reversal_grade = None
-        strat_tag = "Auto-Pilot Ensemble" if self.strategy in ["AUTO_ENSEMBLE", "AUTO_REGIME", "MULTI_STRATEGY"] else self.strategy
+        strat_tag = "AI Future Prediction (30m)" if self.strategy == "AI_FUTURE_PREDICTION" else ("Auto-Pilot Ensemble" if self.strategy in ["AUTO_ENSEMBLE", "AUTO_REGIME", "MULTI_STRATEGY"] else self.strategy)
 
-        if self.strategy in ["AUTO_ENSEMBLE", "AUTO_REGIME", "MULTI_STRATEGY"]:
+        if self.strategy == "AI_FUTURE_PREDICTION":
+            from app.services.ai_predictor import AIFuturePredictor
+            pred = AIFuturePredictor.predict_intraday(symbol, horizon_bars=6)
+            if "error" not in pred:
+                self.last_ai_forecasts[symbol] = pred
+                signal = pred.get("signal", "HOLD")
+                reason = pred.get("reason", "AI 30m Forecast")
+                suggested_sl = pred.get("stop_loss")
+                suggested_tp = pred.get("take_profit")
+                strat_tag = f"AI 30m ({pred.get('prob_up', 50):.0f}% Up)"
+            else:
+                signal = "HOLD"
+                reason = pred.get("error", "AI model warming up")
+
+        elif self.strategy in ["AUTO_ENSEMBLE", "AUTO_REGIME", "MULTI_STRATEGY"]:
             ens_res = self._evaluate_ensemble(symbol, stock_data, current_price, change_pct, closes, s_closes, ema_200, trend_200, vol_ratio, atr_14)
             signal = ens_res["signal"]
             reason = ens_res["reason"]

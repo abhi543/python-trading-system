@@ -578,6 +578,44 @@
                     BUY RELIANCE.NS
                 </button>
             </form>
+
+            <!-- AI Future Prediction Card (Next 30-60 Min) -->
+            <div id="ai-forecast-box" style="margin-top: 14px; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-elevated); display: flex; flex-direction: column; gap: 8px;">
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <span style="font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; color: var(--accent);">
+                        <i data-lucide="sparkles" style="width: 14px; height: 14px;"></i>
+                        AI Future Forecast
+                    </span>
+                    <div class="pill-group" style="padding: 2px;">
+                        <button type="button" class="pill-btn active" id="ai-h-30" onclick="setAiHorizon(30)" style="padding: 2px 7px; font-size: 10px;">30m</button>
+                        <button type="button" class="pill-btn" id="ai-h-60" onclick="setAiHorizon(60)" style="padding: 2px 7px; font-size: 10px;">60m</button>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: baseline; justify-content: space-between;">
+                    <div>
+                        <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase;">Predicted Target</div>
+                        <div id="ai-pred-price" class="tabular-num" style="font-size: 18px; font-weight: 800; font-family: var(--font-mono);">₹--</div>
+                    </div>
+                    <span id="ai-pred-ret" class="delta-chip tabular-num">--</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted);">
+                    <span>Range: <strong id="ai-pred-range" class="tabular-num" style="color: var(--text);">--</strong></span>
+                    <span>OOS Acc: <strong id="ai-oos-acc" class="tabular-num" style="color: var(--text);">--</strong></span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <div style="display: flex; justify-content: space-between; font-size: 10px; font-family: var(--font-mono);">
+                        <span style="color: var(--profit);">UP <strong id="ai-prob-up">--%</strong></span>
+                        <span style="color: var(--loss);">DOWN <strong id="ai-prob-down">--%</strong></span>
+                    </div>
+                    <div style="height: 6px; border-radius: 999px; background: rgba(239, 68, 68, 0.35); overflow: hidden;">
+                        <div id="ai-prob-bar" style="height: 100%; width: 50%; background: var(--profit); transition: width 0.3s ease;"></div>
+                    </div>
+                </div>
+                <div id="ai-top-drivers" style="font-size: 10px; color: var(--text-muted); line-height: 1.35;">Scanning intraday bars...</div>
+                <button type="button" class="pro-btn" onclick="applyAiSlTp()" style="padding: 6px 10px; font-size: 11px; justify-content: center;">
+                    Apply AI SL &amp; Target
+                </button>
+            </div>
         </div>
     </section>
 
@@ -852,6 +890,61 @@
         }
     }
 
+    let aiHorizonMinutes = 30;
+    let lastAiForecast = null;
+
+    window.setAiHorizon = function(mins) {
+        aiHorizonMinutes = mins;
+        document.getElementById('ai-h-30')?.classList.toggle('active', mins === 30);
+        document.getElementById('ai-h-60')?.classList.toggle('active', mins === 60);
+        loadAiForecast(activeSymbol);
+    };
+
+    window.applyAiSlTp = function() {
+        if (!lastAiForecast || lastAiForecast.error) return;
+        const slEl = document.getElementById('order-sl-input');
+        const tpEl = document.getElementById('order-tp-input');
+        if (slEl && lastAiForecast.stop_loss) slEl.value = lastAiForecast.stop_loss;
+        if (tpEl && lastAiForecast.take_profit) tpEl.value = lastAiForecast.take_profit;
+        if (lastAiForecast.signal === 'SHORT') setOrderSide('SELL');
+        else if (lastAiForecast.signal === 'BUY') setOrderSide('BUY');
+    };
+
+    async function loadAiForecast(sym) {
+        const priceEl = document.getElementById('ai-pred-price');
+        const retEl = document.getElementById('ai-pred-ret');
+        const rangeEl = document.getElementById('ai-pred-range');
+        const oosEl = document.getElementById('ai-oos-acc');
+        const upEl = document.getElementById('ai-prob-up');
+        const downEl = document.getElementById('ai-prob-down');
+        const barEl = document.getElementById('ai-prob-bar');
+        const drvEl = document.getElementById('ai-top-drivers');
+        if (!priceEl) return;
+        try {
+            const res = await fetch(`/api/ai/predict/${encodeURIComponent(sym)}?horizon=${aiHorizonMinutes}`);
+            const d = await res.json();
+            lastAiForecast = d;
+            if (d.error) {
+                priceEl.textContent = '₹--';
+                retEl.textContent = 'N/A';
+                drvEl.textContent = d.error;
+                return;
+            }
+            priceEl.textContent = `₹${Number(d.predicted_price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            const ret = Number(d.predicted_return_pct || 0);
+            retEl.textContent = `${ret >= 0 ? '+' : ''}${ret.toFixed(2)}%`;
+            retEl.className = `delta-chip tabular-num ${ret >= 0 ? 'up' : 'down'}`;
+            rangeEl.textContent = `₹${d.low_band} – ₹${d.high_band}`;
+            oosEl.textContent = `${d.oos_accuracy_pct}%`;
+            upEl.textContent = `${d.prob_up}%`;
+            downEl.textContent = `${d.prob_down}%`;
+            barEl.style.width = `${Math.max(5, Math.min(95, d.prob_up))}%`;
+            drvEl.textContent = `Signal: ${d.signal} (${d.confidence_score}/100) · ${(d.top_drivers || []).join(', ')}`;
+        } catch (e) {
+            drvEl.textContent = 'AI forecast unavailable';
+        }
+    }
+
     window.selectSymbol = function(sym) {
         activeSymbol = sym.includes('.') ? sym : `${sym}.NS`;
         document.getElementById('chart-active-symbol').textContent = activeSymbol.replace('.NS', '');
@@ -859,6 +952,7 @@
         setOrderSide(orderSide);
         refreshQuote(activeSymbol);
         loadCandles(activeSymbol);
+        loadAiForecast(activeSymbol);
         const dd = document.getElementById('symbol-dropdown');
         if (dd) dd.classList.remove('open');
     };

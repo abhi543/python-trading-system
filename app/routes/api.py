@@ -2190,6 +2190,20 @@ def scan_cnc_dip():
         return jsonify({"success": False, "error": str(e)}), 500
 
 
+@api_bp.route('/ai/predict/<symbol>', methods=['GET'])
+def ai_predict_symbol(symbol):
+    """Returns live AI 30-60 min future price & direction forecast for an NSE symbol."""
+    try:
+        horizon_min = int(request.args.get('horizon', 30))
+        horizon_bars = max(3, min(12, horizon_min // 5))
+        from app.services.ai_predictor import AIFuturePredictor
+        res = AIFuturePredictor.predict_intraday(symbol, horizon_bars=horizon_bars)
+        status = 400 if "error" in res else 200
+        return jsonify(res), status
+    except Exception as e:
+        return jsonify({"symbol": symbol.upper(), "error": str(e)}), 500
+
+
 
 
 

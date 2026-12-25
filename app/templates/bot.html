@@ -144,7 +144,8 @@
                 <div class="config-item">
                     <label><i class="fa-solid fa-chart-line"></i> STRATEGY MODEL</label>
                     <select id="bot-strategy" class="config-select" onchange="onStrategyChange()">
-                        <option value="AUTO_ENSEMBLE" selected>Auto-Pilot Ensemble (Self-Adaptive Regime Engine)</option>
+                        <option value="AI_FUTURE_PREDICTION" selected>AI Future Prediction (30m Walk-Forward ML)</option>
+                        <option value="AUTO_ENSEMBLE">Auto-Pilot Ensemble (Legacy Rule Engine)</option>
                         <option value="SMC_LIQUIDITY_SWEEP">SMC Liquidity Sweep (PDL / PDH Bear &amp; Bull Trap Hunt)</option>
                         <option value="RSI_20_80">RSI Extreme (Buy &le; 20 / Sell &ge; 80 Mean Reversion)</option>
                         <option value="VWAP_EMA_RSI">VWAP + EMA + RSI Confluence (Volume Anchor &amp; Momentum)</option>
@@ -2043,10 +2044,10 @@
     window.cachedActivePositions = [];
 
     document.addEventListener('DOMContentLoaded', () => {
-        localStorage.setItem('nifty_bot_strategy', 'AUTO_ENSEMBLE');
+        localStorage.setItem('nifty_bot_strategy', 'AI_FUTURE_PREDICTION');
         const stratEl = document.getElementById('bot-strategy');
         if (stratEl) {
-            stratEl.value = 'AUTO_ENSEMBLE';
+            stratEl.value = 'AI_FUTURE_PREDICTION';
             stratEl.disabled = true;
             stratEl.title = 'Locked to Auto-Pilot Ensemble for Bot Alpha';
         }
@@ -2479,8 +2480,8 @@
     }
 
     function updateConfigSummaryRibbon() {
-        const stratVal = document.getElementById('bot-strategy')?.value || 'AUTO_ENSEMBLE';
-        const stratName = (stratVal === 'AUTO_ENSEMBLE') ? 'Auto-Pilot Ensemble' : ((stratVal === 'SMC_LIQUIDITY_SWEEP') ? 'SMC Liquidity Sweep' : ((stratVal === '123_REVERSAL') ? '1-2-3 Reversal Map' : (stratVal === 'RSI_20_80' ? 'RSI 20/80 Reversal' : (stratVal === 'VWAP_EMA_RSI' ? 'VWAP+EMA+RSI' : (stratVal === 'VOLUME_SHOCKER' ? 'Volume Shocker' : (stratVal === 'DMA_200' ? '200 DMA Regime' : (stratVal === 'SMA_CROSSOVER' ? 'Dual SMA (9/21)' : 'RSI Reversion')))))));
+        const stratVal = document.getElementById('bot-strategy')?.value || 'AI_FUTURE_PREDICTION';
+        const stratName = (stratVal === 'AI_FUTURE_PREDICTION') ? 'AI Future Prediction (30m)' : ((stratVal === 'AUTO_ENSEMBLE') ? 'Auto-Pilot Ensemble' : ((stratVal === 'SMC_LIQUIDITY_SWEEP') ? 'SMC Liquidity Sweep' : ((stratVal === '123_REVERSAL') ? '1-2-3 Reversal Map' : (stratVal === 'RSI_20_80' ? 'RSI 20/80 Reversal' : (stratVal === 'VWAP_EMA_RSI' ? 'VWAP+EMA+RSI' : (stratVal === 'VOLUME_SHOCKER' ? 'Volume Shocker' : (stratVal === 'DMA_200' ? '200 DMA Regime' : (stratVal === 'SMA_CROSSOVER' ? 'Dual SMA (9/21)' : 'RSI Reversion'))))))));
         const mode = document.getElementById('bot-scan-mode')?.value || 'TOP_200_TURNOVER';
         const universeName = (mode === 'TOP_200_TURNOVER') ? 'Top 200 Turnover' : ((mode === 'ALL_NSE_2000') ? 'Total Market (2,000+)' : ((mode === 'ALL_NIFTY_200') ? 'NIFTY 200' : (mode === 'SINGLE' ? 'Single Focus' : 'NIFTY 50')));
         const capital = document.getElementById('bot-allocation')?.value || '500';
@@ -2504,7 +2505,7 @@
         const marginVal = Number(capital) || 500;
         const exposureVal = marginVal * 5;
         if (ribCap) ribCap.innerHTML = `<i class="fa-solid fa-bolt" style="color: var(--green);"></i> Margin: <strong>₹${marginVal.toLocaleString('en-IN')}</strong> <span style="opacity: 0.85;">(5x: ₹${exposureVal.toLocaleString('en-IN')})</span>`;
-        if (ribSl) ribSl.innerHTML = (stratVal === 'AUTO_ENSEMBLE') ? `<i class="fa-solid fa-robot" style="color: #00f090;"></i> SL: <strong>Adaptive Auto (Max ${slVal}%)</strong>` : ((stratVal === 'SMC_LIQUIDITY_SWEEP') ? `<i class="fa-solid fa-shield-halved"></i> SL: <strong>Sweep Wick (Max ${slVal}%)</strong>` : ((stratVal === '123_REVERSAL') ? `<i class="fa-solid fa-shield-halved"></i> SL: <strong>Point 3 (Max ${slVal}%)</strong>` : `<i class="fa-solid fa-shield-halved"></i> SL: <strong>${slVal}%</strong>`));
+        if (ribSl) ribSl.innerHTML = (stratVal === 'AI_FUTURE_PREDICTION' || stratVal === 'AUTO_ENSEMBLE') ? `<i class="fa-solid fa-robot" style="color: #00f090;"></i> SL: <strong>AI Dynamic (Max ${slVal}%)</strong>` : ((stratVal === 'SMC_LIQUIDITY_SWEEP') ? `<i class="fa-solid fa-shield-halved"></i> SL: <strong>Sweep Wick (Max ${slVal}%)</strong>` : ((stratVal === '123_REVERSAL') ? `<i class="fa-solid fa-shield-halved"></i> SL: <strong>Point 3 (Max ${slVal}%)</strong>` : `<i class="fa-solid fa-shield-halved"></i> SL: <strong>${slVal}%</strong>`));
         if (ribTp) ribTp.innerHTML = `<i class="fa-solid fa-bullseye" style="color: #00f090;"></i> TP: <strong>1:2.0 Set &amp; Forget (${(parseFloat(slVal)*2).toFixed(1)}% TP / ${slVal}% SL)</strong>`;
         if (ribEma) ribEma.innerHTML = emaOn ? `<i class="fa-solid fa-filter" style="color: var(--green);"></i> 200 EMA: <strong>ON</strong>` : `<i class="fa-solid fa-filter" style="color: var(--text-muted);"></i> 200 EMA: <strong>OFF</strong>`;
         const regStr = window.lastNiftyRegime || 'BULLISH';
@@ -2615,7 +2616,7 @@
             unlBadge.innerHTML = (isNaN(pVal) || pVal <= 0) ? 'Unlimited Holdings (No Limit)' : `Max ${pVal} Positions`;
             unlBadge.style.display = 'inline-block';
         }
-        const isAuto = (!stratSelect || stratSelect.value === 'AUTO_ENSEMBLE');
+        const isAuto = (!stratSelect || stratSelect.value === 'AI_FUTURE_PREDICTION' || stratSelect.value === 'AUTO_ENSEMBLE');
         const is200 = (stratSelect && stratSelect.value === 'DMA_200');
         const isSmc = (stratSelect && stratSelect.value === 'SMC_LIQUIDITY_SWEEP');
         const is123 = (stratSelect && stratSelect.value === '123_REVERSAL');
