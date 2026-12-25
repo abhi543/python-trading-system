@@ -53,6 +53,7 @@
                         </div>
                         <span class="streak-count tabular-nums" id="alpha-streak-count">0 / 5 Days</span>
                         <span class="streak-status-pill" id="alpha-streak-ready-badge">Building Streak</span>
+                        <span class="streak-status-pill tabular-nums" id="ai-learning-pill" title="Verified AI prediction accuracy">AI Learned: 0 logged</span>
                     </div>
                     <div class="streak-right">
                         <span class="schedule-pill"><i class="fa-regular fa-clock"></i> Auto-Schedule: 09:15–15:00 IST</span>
@@ -2750,8 +2751,26 @@
                     badgeEl.classList.remove('ready');
                 }
             }
+
+            if (typeof updateAiLearningPill === 'function' && data.prediction_learning) {
+                updateAiLearningPill(data.prediction_learning);
+            }
         } catch (e) {
             // Silent fail if stats unavailable
+        }
+    }
+
+    function updateAiLearningPill(pl) {
+        const pill = document.getElementById('ai-learning-pill');
+        if (!pill || !pl) return;
+        const logged = Number(pl.total_logged || 0);
+        const ver = Number(pl.total_verified || 0);
+        const hit = Number(pl.hit_rate_pct || 0);
+        if (ver > 0) {
+            pill.innerText = `AI Hit: ${hit.toFixed(1)}% (${ver}/${logged})`;
+            pill.classList.toggle('ready', hit >= 55);
+        } else {
+            pill.innerText = `AI Learned: ${logged} logged`;
         }
     }
 
@@ -2771,6 +2790,7 @@
             const data = await res.json();
             if (data.success && Array.isArray(data.forecasts)) {
                 renderAiForecasts(data.forecasts);
+                if (data.learning) updateAiLearningPill(data.learning);
                 if (typeof showToast === 'function') showToast(`AI Dry-Run complete: ${data.scanned} stocks forecasted`, 'success');
             } else {
                 if (typeof showToast === 'function') showToast('AI Dry-Run returned no forecasts', 'warning');

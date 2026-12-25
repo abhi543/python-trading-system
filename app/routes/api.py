@@ -976,6 +976,8 @@ def bot_cron():
     if cron_secret and request.headers.get('Authorization') != f"Bearer {cron_secret}":
         return jsonify({"error": "Unauthorized"}), 401
 
+    from app.services.ai_prediction_learner import AIPredictionLearner
+    verified_now = AIPredictionLearner.verify_due_predictions()
     nifty_res = bot_instance.evaluate_signals()
 
     from datetime import timezone, timedelta
@@ -1015,9 +1017,14 @@ def download_alpha_daily_excel():
 
 @api_bp.route('/bot/learning-stats', methods=['GET'])
 def get_alpha_learning_stats():
-    """Returns Alpha's self-learning strategy weights and 5-day consecutive profit streak."""
+    """Returns Alpha's self-learning strategy weights, prediction accuracy, and 5-day profit streak."""
     from app.services.alpha_learner import AlphaLearner
-    return jsonify({"success": True, **AlphaLearner.get_learning_snapshot()})
+    from app.services.ai_prediction_learner import AIPredictionLearner
+    return jsonify({
+        "success": True,
+        **AlphaLearner.get_learning_snapshot(),
+        "prediction_learning": AIPredictionLearner.get_learning_summary(),
+    })
 
 @api_bp.route('/positions/update-sl-tp', methods=['POST'])
 def update_alpha_position_sl_tp():
@@ -1062,7 +1069,10 @@ def bot_ai_scan_dry_run():
     from concurrent.futures import ThreadPoolExecutor
     from app.models.trading import NIFTY_50_DEFAULT
     from app.services.ai_predictor import AIFuturePredictor
+    from app.services.ai_prediction_learner import AIPredictionLearner
     from app.services.bot import bot_instance
+
+    verified_now = AIPredictionLearner.verify_due_predictions()
 
     body = request.get_json(silent=True) or {}
     horizon_min = int(body.get('horizon', 30))
@@ -1080,6 +1090,7 @@ def bot_ai_scan_dry_run():
     with ThreadPoolExecutor(max_workers=6) as pool:
         for res in pool.map(_run_one, symbols):
             if res:
+                AIPredictionLearner.log_prediction(res)
                 bot_instance.last_ai_forecasts[res["symbol"]] = res
                 forecasts.append(res)
 
@@ -1087,8 +1098,10 @@ def bot_ai_scan_dry_run():
     return jsonify({
         "success": True,
         "dry_run": True,
+        "verified_now": verified_now,
         "scanned": len(forecasts),
         "forecasts": forecasts,
+        "learning": AIPredictionLearner.get_learning_summary(),
     })
 
 

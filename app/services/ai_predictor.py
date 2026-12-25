@@ -144,6 +144,13 @@ class AIFuturePredictor:
         current_price = float(closes[-1])
         X, atr_pct = cls._build_features(df)
 
+        # Online self-learning calibration from verified past predictions
+        from app.services.ai_prediction_learner import AIPredictionLearner
+        cal = AIPredictionLearner.get_calibration(sym)
+        feature_scales = cal.get("feature_scales")
+        if feature_scales is not None and len(feature_scales) == X.shape[1]:
+            X = X * feature_scales
+
         # Future return target: log(Close[t + H] / Close[t])
         n = len(closes)
         y = np.zeros(n)
@@ -176,9 +183,12 @@ class AIFuturePredictor:
         x_latest = X[-1:]
         pred_log_ret = float(cls._predict_ridge(x_latest, w_live, m_live, s_live)[0])
 
-        # Clamp extreme outliers to +/- 3.5% for intraday stability
+        # Clamp extreme outliers to +/- 3.5% for intraday stability and apply learned bias correction
         pred_log_ret = max(-0.035, min(0.035, pred_log_ret))
-        pred_ret_pct = round((math.exp(pred_log_ret) - 1.0) * 100.0, 2)
+        raw_ret_pct = (math.exp(pred_log_ret) - 1.0) * 100.0
+        bias_pct = float(cal.get("bias_pct", 0.0) or 0.0)
+        pred_ret_pct = round(max(-3.5, min(3.5, raw_ret_pct - bias_pct)), 2)
+        pred_log_ret = math.log(max(1.0 + pred_ret_pct / 100.0, 0.90))
         predicted_price = round(current_price * math.exp(pred_log_ret), 2)
 
         low_band = round(current_price * math.exp(pred_log_ret - resid_std), 2)
@@ -199,24 +209,27 @@ class AIFuturePredictor:
             sign = "+" if contribs[idx] >= 0 else "-"
             top_drivers.append(f"{cls.FEATURE_NAMES[idx]} ({sign})")
 
-        # Confidence score combines OOS hit rate + signal magnitude
+        # Confidence score combines OOS hit rate + signal magnitude, scaled by live prediction accuracy
         edge_score = min(40.0, abs(z_score) * 28.0)
         oos_score = max(0.0, min(60.0, (oos_acc_pct - 40.0) * 1.6))
-        confidence_score = round(min(98.0, max(15.0, edge_score + oos_score)), 1)
+        conf_mult = float(cal.get("confidence_multiplier", 1.0) or 1.0)
+        confidence_score = round(min(98.0, max(15.0, (edge_score + oos_score) * conf_mult)), 1)
 
         # Trade decision
         direction = "NEUTRAL"
         signal = "HOLD"
-        if pred_ret_pct >= 0.45 and prob_up_pct >= 58.0 and oos_acc_pct >= 52.0:
-            direction = "BULLISH"
-            signal = "BUY"
-        elif pred_ret_pct <= -0.45 and prob_down_pct >= 58.0 and oos_acc_pct >= 52.0:
-            direction = "BEARISH"
-            signal = "SHORT"
-        elif pred_ret_pct > 0.15:
-            direction = "BULLISH"
-        elif pred_ret_pct < -0.15:
-            direction = "BEARISH"
+        if not cal.get("block_trade", False):
+            if pred_ret_pct >= 0.45 and prob_up_pct >= 58.0 and oos_acc_pct >= 52.0:
+                direction = "BULLISH"
+                signal = "BUY"
+            elif pred_ret_pct <= -0.45 and prob_down_pct >= 58.0 and oos_acc_pct >= 52.0:
+                direction = "BEARISH"
+                signal = "SHORT"
+        if signal == "HOLD":
+            if pred_ret_pct > 0.15:
+                direction = "BULLISH"
+            elif pred_ret_pct < -0.15:
+                direction = "BEARISH"
 
         # Dynamic rounded SL & TP anchored to predicted move & residual volatility
         risk_pct = max(0.6, min(1.2, round(resid_std * 100.0 * 0.9, 2)))
@@ -258,4 +271,5 @@ class AIFuturePredictor:
 
         if df is not None and len(cls._CACHE) < 250:
             cls._CACHE[cache_key] = (now, result)
+        AIPredictionLearner.log_prediction(result)
         return result

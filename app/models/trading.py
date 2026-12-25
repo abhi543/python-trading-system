@@ -223,3 +223,23 @@ class AlphaDailySummary(db.Model):
     is_profitable = db.Column(db.Boolean, default=False)
     report_path = db.Column(db.String(255), default='')
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class AIPredictionLog(db.Model):
+    __tablename__ = 'ai_prediction_logs'
+    id = db.Column(db.Integer, primary_key=True)
+    symbol = db.Column(db.String(20), nullable=False, index=True)
+    horizon_minutes = db.Column(db.Integer, default=30)
+    entry_price = db.Column(db.Float, nullable=False)
+    predicted_price = db.Column(db.Float, nullable=False)
+    predicted_return_pct = db.Column(db.Float, nullable=False)
+    prob_up = db.Column(db.Float, default=50.0)
+    signal = db.Column(db.String(12), default='HOLD')
+    top_drivers = db.Column(db.String(255), default='[]')
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+    verify_after = db.Column(db.DateTime, nullable=False, index=True)
+    verified = db.Column(db.Boolean, default=False, index=True)
+    actual_price = db.Column(db.Float, nullable=True)
+    actual_return_pct = db.Column(db.Float, nullable=True)
+    direction_correct = db.Column(db.Boolean, nullable=True)
+    error_pct = db.Column(db.Float, nullable=True)
