@@ -9,7 +9,6 @@ from app.models.trading import (
 )
 from app.services.market_data import MarketDataService
 from app.services.paper_trader import PaperTradingEngine, AfterHoursPaperTradingEngine
-from app.services.strategy import StrategyBacktester
 
 api_bp = Blueprint('api', __name__)
 
@@ -316,16 +315,6 @@ def reset_terminal_account():
     db.session.commit()
     return jsonify({"success": True, "message": "Terminal wallet reset to ₹50,000.00"})
 
-@api_bp.route('/portfolio', methods=['GET', 'POST'])
-def get_portfolio():
-    if request.method == 'POST':
-        body = request.get_json(silent=True) or {}
-        client_positions = body.get('client_positions')
-        sync_positions_from_client(client_positions)
-
-    summary = PaperTradingEngine.get_portfolio_summary()
-    return jsonify(summary)
-
 @api_bp.route('/order', methods=['POST'])
 def place_order():
     body = request.get_json(silent=True) or {}
@@ -524,13 +513,6 @@ def _build_closed_trades_summary(trades):
             "avg_trade_pnl": round(total_pnl / len(closed), 2) if closed else 0.0
         }
     }
-
-@api_bp.route('/trades/closed', methods=['GET'])
-def get_closed_trades():
-    from app.services.paper_trader import prune_old_trades
-    prune_old_trades(TradeHistory, 100)
-    trades = TradeHistory.query.filter(TradeHistory.side.in_(["SELL", "COVER"])).order_by(TradeHistory.timestamp.desc()).limit(100).all()
-    return jsonify(_build_closed_trades_summary(trades))
 
 @api_bp.route('/trades/daily-calendar', methods=['GET', 'POST'])
 def get_daily_trades_calendar():
@@ -778,276 +760,6 @@ def get_daily_trades_calendar():
             "avg_day_pnl": round(total_calendar_pnl / total_days, 2) if total_days > 0 else 0.0,
             "best_day": best_day or {"date": None, "net_pnl": 0.0},
             "worst_day": worst_day or {"date": None, "net_pnl": 0.0}
-        }
-    })
-
-@api_bp.route('/watchlist', methods=['GET'])
-def get_watchlist():
-    items = WatchlistItem.query.all()
-    results = []
-    for item in items:
-        quote = MarketDataService.get_quote(item.symbol)
-        results.append(quote if "error" not in quote else {"symbol": item.symbol, "error": quote["error"]})
-    return jsonify(results)
-
-@api_bp.route('/watchlist', methods=['POST'])
-def add_watchlist():
-    body = request.get_json() or {}
-    symbol = body.get('symbol', '').strip().upper()
-    if not symbol:
-        return jsonify({"error": "Symbol is required"}), 400
-        
-    existing = WatchlistItem.query.filter_by(symbol=symbol).first()
-    if existing:
-        return jsonify({"message": f"{symbol} already in watchlist"})
-        
-    item = WatchlistItem(symbol=symbol)
-    db.session.add(item)
-    db.session.commit()
-    return jsonify({"success": True, "message": f"Added {symbol} to watchlist"})
-
-@api_bp.route('/watchlist/<symbol>', methods=['DELETE'])
-def remove_watchlist(symbol):
-    symbol = symbol.strip().upper()
-    item = WatchlistItem.query.filter_by(symbol=symbol).first()
-    if item:
-        db.session.delete(item)
-        db.session.commit()
-        return jsonify({"success": True, "message": f"Removed {symbol}"})
-    return jsonify({"error": "Symbol not found"}), 404
-
-@api_bp.route('/backtest', methods=['POST'])
-def backtest():
-    body = request.get_json() or {}
-    symbol = body.get('symbol', 'RELIANCE.NS')
-    strat = str(body.get('strategy', 'SMA_CROSSOVER')).upper()
-    
-    if strat in ['RSI', 'RSI_20_80', 'RSI_MOMENTUM']:
-        period = body.get('period', '2y')
-        capital = float(body.get('capital', 100000.0))
-        rsi_period = int(body.get('rsi_period', 14))
-        oversold = float(body.get('oversold', body.get('rsi_oversold', 20.0)))
-        overbought = float(body.get('overbought', body.get('rsi_overbought', 80.0)))
-        allow_short = bool(body.get('allow_short', False))
-        result = StrategyBacktester.rsi_strategy(
-            symbol, period=period, initial_capital=capital,
-            rsi_period=rsi_period, oversold=oversold, overbought=overbought, allow_short=allow_short
-        )
-    elif strat in ['DMA_200', '200_DMA', 'DMA200', '200_DAY']:
-        period = body.get('period', '2y')
-        capital = float(body.get('capital', 100000.0))
-        ma_type = body.get('ma_type', 'SMA')
-        allow_short = bool(body.get('allow_short', False))
-        result = StrategyBacktester.dma_200_strategy(symbol, period=period, initial_capital=capital, ma_type=ma_type, allow_short=allow_short)
-    elif strat in ['VWAP_EMA_RSI', 'VWAP', 'TRIPLE_CONFLUENCE', 'CONFLUENCE']:
-        period = body.get('period', '2y')
-        capital = float(body.get('capital', 100000.0))
-        fast_ema = int(body.get('fast_ema', 9))
-        slow_ema = int(body.get('slow_ema', 21))
-        rsi_period = int(body.get('rsi_period', 14))
-        allow_short = bool(body.get('allow_short', False))
-        result = StrategyBacktester.vwap_ema_rsi_strategy(symbol, period=period, initial_capital=capital, fast_ema=fast_ema, slow_ema=slow_ema, rsi_period=rsi_period, allow_short=allow_short)
-    else:
-        short_w = int(body.get('short_window', 20))
-        long_w = int(body.get('long_window', 50))
-        period = body.get('period', '1y')
-        capital = float(body.get('capital', 10000.0))
-        result = StrategyBacktester.sma_crossover(symbol, short_w, long_w, period, capital)
-
-    if "error" in result:
-        return jsonify(result), 400
-    return jsonify(result)
-
-@api_bp.route('/backtest/dma200', methods=['GET', 'POST'])
-def backtest_dma200():
-    if request.method == 'POST':
-        body = request.get_json() or {}
-    else:
-        body = request.args.to_dict()
-    symbol = body.get('symbol', 'RELIANCE.NS')
-    period = body.get('period', '2y')
-    capital = float(body.get('capital', 100000.0))
-    ma_type = body.get('ma_type', 'SMA')
-    allow_short = str(body.get('allow_short', 'false')).lower() in ['true', '1', 'yes']
-    result = StrategyBacktester.dma_200_strategy(symbol, period=period, initial_capital=capital, ma_type=ma_type, allow_short=allow_short)
-    if "error" in result:
-        return jsonify(result), 400
-    return jsonify(result)
-
-@api_bp.route('/backtest/vwap_ema_rsi', methods=['GET', 'POST'])
-def backtest_vwap_ema_rsi():
-    if request.method == 'POST':
-        body = request.get_json() or {}
-    else:
-        body = request.args.to_dict()
-    symbol = body.get('symbol', 'RELIANCE.NS')
-    period = body.get('period', '2y')
-    capital = float(body.get('capital', 100000.0))
-    fast_ema = int(body.get('fast_ema', 9))
-    slow_ema = int(body.get('slow_ema', 21))
-    rsi_period = int(body.get('rsi_period', 14))
-    allow_short = str(body.get('allow_short', 'false')).lower() in ['true', '1', 'yes']
-    result = StrategyBacktester.vwap_ema_rsi_strategy(symbol, period=period, initial_capital=capital, fast_ema=fast_ema, slow_ema=slow_ema, rsi_period=rsi_period, allow_short=allow_short)
-    if "error" in result:
-        return jsonify(result), 400
-    return jsonify(result)
-
-@api_bp.route('/backtest/rsi', methods=['GET', 'POST'])
-def backtest_rsi():
-    if request.method == 'POST':
-        body = request.get_json() or {}
-    else:
-        body = request.args.to_dict()
-    symbol = body.get('symbol', 'RELIANCE.NS')
-    period = body.get('period', '2y')
-    capital = float(body.get('capital', 100000.0))
-    rsi_period = int(body.get('rsi_period', 14))
-    oversold = float(body.get('oversold', body.get('rsi_oversold', 20.0)))
-    overbought = float(body.get('overbought', body.get('rsi_overbought', 80.0)))
-    allow_short = str(body.get('allow_short', 'false')).lower() in ['true', '1', 'yes']
-    result = StrategyBacktester.rsi_strategy(
-        symbol, period=period, initial_capital=capital,
-        rsi_period=rsi_period, oversold=oversold, overbought=overbought, allow_short=allow_short
-    )
-    if "error" in result:
-        return jsonify(result), 400
-    return jsonify(result)
-
-@api_bp.route('/bot/apply-rsi-all', methods=['POST'])
-def apply_rsi_strategy_all_bots():
-    """
-    Applies the RSI Extreme Mean Reversion Strategy (Buy <= 20, Sell >= 80)
-    across all trading desks and autonomous bots:
-    1. ALPHA Bot (Day/Live Intraday Desk)
-    2. NIGHTHAWK Bot (24/7 After-Hours Simulator Desk)
-    3. TITAN Bot (Multi-Day Swing Delivery CNC Desk)
-    """
-    from app.services.bot import bot_instance, after_hours_bot_instance
-    from app.services.swing_bot import swing_bot_instance
-
-    body = request.get_json(silent=True) or {}
-    oversold = float(body.get("rsi_oversold", 20.0))
-    overbought = float(body.get("rsi_overbought", 80.0))
-    rsi_period = int(body.get("rsi_period", 14))
-
-    rsi_config = {
-        "strategy": "RSI_20_80",
-        "rsi_oversold": oversold,
-        "rsi_overbought": overbought,
-        "rsi_period": rsi_period,
-        "use_ema200_filter": False  # Allow buying deep oversold dips without trend block
-    }
-
-    # 1. Update Alpha Bot
-    bot_instance.update_config(rsi_config)
-    bot_instance.persist_state()
-    bot_instance.add_log(f"🎯 [ALL BOTS CONFIG] Activated RSI 20/80 Strategy (Buy <= {oversold:.0f}, Sell >= {overbought:.0f}) on ALPHA Desk", "SUCCESS")
-
-    # 2. Update Nighthawk Bot
-    after_hours_bot_instance.update_config(rsi_config)
-    after_hours_bot_instance.persist_state()
-    after_hours_bot_instance.add_log(f"🎯 [ALL BOTS CONFIG] Activated RSI 20/80 Strategy (Buy <= {oversold:.0f}, Sell >= {overbought:.0f}) on NIGHTHAWK Desk", "SUCCESS")
-
-    # 3. Update Titan Swing Bot
-    swing_bot_instance.selected_strategy = "RSI_20_80"
-    swing_bot_instance.persist_state()
-    swing_bot_instance.add_log(f"🎯 [ALL BOTS CONFIG] Activated RSI 20/80 Strategy (Buy <= {oversold:.0f}, Sell >= {overbought:.0f}) on TITAN Swing Desk", "SUCCESS")
-
-    return jsonify({
-        "success": True,
-        "message": f"RSI Strategy (Buy <= {oversold:.0f}, Sell >= {overbought:.0f}) successfully activated across ALL bots (ALPHA, NIGHTHAWK, TITAN)!",
-        "parameters": {
-            "strategy": "RSI_20_80",
-            "rsi_oversold": oversold,
-            "rsi_overbought": overbought,
-            "rsi_period": rsi_period
-        },
-        "bots": {
-            "alpha": bot_instance.get_status(),
-            "nighthawk": after_hours_bot_instance.get_status(),
-            "titan_swing": swing_bot_instance.get_status()
-        }
-    })
-
-@api_bp.route('/bot/configure-green-day-blueprint', methods=['POST'])
-def configure_green_day_blueprint():
-    """
-    Configures the Dual-Engine Green Day Blueprint:
-    1. ALPHA & NIGHTHAWK (Intraday):
-       - Strategy: VWAP + 9/21 EMA + RSI (Triple Confluence Scalp)
-       - Quick Target: +1.0% (5.0% return on 5x Margin)
-       - Strict Stop Loss: 0.8%
-       - Breakeven Shield: Triggered at +0.5% (100% Risk Free)
-       - Daily Green Target Lock: +2.0% Daily Desk Profit Target (Locks gains & stops overtrading)
-    2. TITAN (Swing):
-       - Strategy: RSI 20/80 Mean Reversion (Deep Oversold 2-Day Snapback)
-       - Target: +3.5%
-       - Stop Loss: -2.0%
-       - Max 2-Day Holding Rule: Automatically exits on Day 2 in profit to lock in green swing!
-    """
-    from app.services.bot import bot_instance, after_hours_bot_instance
-    from app.services.swing_bot import swing_bot_instance
-
-    body = request.get_json(silent=True) or {}
-    intraday_target = float(body.get("intraday_target_pct", 1.0))
-    intraday_sl = min(0.8, float(body.get("intraday_sl_pct", 0.8)))
-    daily_desk_target = float(body.get("daily_desk_target_pct", 2.0))
-
-    intraday_config = {
-        "strategy": "VWAP_EMA_RSI",
-        "take_profit_pct": intraday_target,
-        "stop_loss_pct": intraday_sl,
-        "survival_breakeven_pct": 0.5,
-        "daily_profit_target_pct": daily_desk_target,
-        "lock_daily_green_target": True,
-        "daily_green_locked": False,
-        "daily_circuit_tripped": False,
-        "use_trailing_stop": True,
-        "use_ema200_filter": True,
-        "use_volume_filter": True,
-        "min_volume_ratio": 1.3
-    }
-
-    # 1. Update Alpha (Day Intraday Bot)
-    bot_instance.update_config(intraday_config)
-    bot_instance.persist_state()
-    bot_instance.add_log(f"🟢 [GREEN DAY BLUEPRINT] ALPHA Desk configured: VWAP+EMA+RSI Scalp | Target: +{intraday_target}% | SL: -{intraday_sl}% | Breakeven Shield @ +0.5% | Daily Green Vault Lock @ +{daily_desk_target}%", "SUCCESS")
-
-    # 2. Update Nighthawk (After-Hours Bot)
-    after_hours_bot_instance.update_config(intraday_config)
-    after_hours_bot_instance.persist_state()
-    after_hours_bot_instance.add_log(f"🟢 [GREEN DAY BLUEPRINT] NIGHTHAWK Desk configured: VWAP+EMA+RSI Scalp | Target: +{intraday_target}% | SL: -{intraday_sl}% | Breakeven Shield @ +0.5% | Daily Green Vault Lock @ +{daily_desk_target}%", "SUCCESS")
-
-    # 3. Update Titan (Swing Bot)
-    swing_bot_instance.selected_strategy = "RSI_20_80"
-    swing_bot_instance.survival_breakeven_pct = 1.0
-    swing_bot_instance.enable_partial_profits = True
-    swing_bot_instance.persist_state()
-    swing_bot_instance.add_log("🟢 [2-DAY GREEN SWING BLUEPRINT] TITAN Swing Desk configured: RSI-20 Deep Oversold Snapback | Auto-Exit on Day 2 in GREEN | Breakeven @ +1.0%", "SUCCESS")
-
-    return jsonify({
-        "success": True,
-        "message": "🟢 Green Day Blueprint successfully ACTIVATED across ALL bots! Intraday desk locked to VWAP+EMA Scalping & Daily Green Vault. Swing desk locked to 2-Day RSI Snapback.",
-        "config": {
-            "intraday": {
-                "strategy": "VWAP_EMA_RSI",
-                "target_pct": intraday_target,
-                "stop_loss_pct": intraday_sl,
-                "breakeven_trigger_pct": 0.5,
-                "daily_profit_target_pct": daily_desk_target,
-                "lock_daily_green_target": True
-            },
-            "swing": {
-                "strategy": "RSI_20_80",
-                "max_holding_days": 2,
-                "exit_rule": "Exit on Day 2 in profit or +3.5% snapback target",
-                "breakeven_trigger_pct": 1.0
-            }
-        },
-        "bots": {
-            "alpha": bot_instance.get_status(),
-            "nighthawk": after_hours_bot_instance.get_status(),
-            "titan_swing": swing_bot_instance.get_status()
         }
     })
 
@@ -1348,11 +1060,6 @@ def get_bot_overview():
         "closed_trades": closed_data
     })
 
-@api_bp.route('/bot/status', methods=['GET'])
-def get_bot_status():
-    from app.services.bot import bot_instance
-    return jsonify(bot_instance.get_status())
-
 @api_bp.route('/bot/session-report', methods=['GET', 'POST', 'DELETE'])
 def bot_session_report():
     from app.services.bot import bot_instance
@@ -1538,34 +1245,6 @@ def update_alpha_position_sl_tp():
         "take_profit": pos.take_profit
     })
 
-@api_bp.route('/bot/simulate', methods=['POST'])
-def simulate_bot():
-    from app.services.bot import bot_instance
-    body = request.get_json(silent=True) or {}
-    if "strategy" in body or "config" in body:
-        cfg = body.get("config") or body
-        bot_instance.update_config(cfg)
-    event = body.get('event', 'RANDOM_WALK')
-    symbol = body.get('symbol')
-    res = bot_instance.evaluate_signals(simulation_event=event, target_symbol=symbol)
-    return jsonify({
-        "status": "simulated",
-        "event": event,
-        "result": res,
-        "bot_state": bot_instance.get_status()
-    })
-
-@api_bp.route('/replay/data', methods=['GET'])
-def get_replay_data():
-    symbol = request.args.get('symbol', 'RELIANCE.NS').strip().upper()
-    interval = request.args.get('interval', '5m')
-    range_val = request.args.get('range', '5d')
-    from app.services.market_data import MarketDataService
-    data = MarketDataService.get_replay_data(symbol, range_val, interval)
-    if "error" in data:
-        return jsonify(data), 404
-    return jsonify(data)
-
 # ==============================================================================
 # DEDICATED AFTER-HOURS BOT API ENDPOINTS (ISOLATED RULES & ENGINE)
 # ==============================================================================
@@ -1607,11 +1286,6 @@ def get_after_hours_overview():
         "portfolio": portfolio_data,
         "closed_trades": closed_data
     })
-
-@api_bp.route('/after-hours/status', methods=['GET'])
-def get_after_hours_status():
-    from app.services.bot import after_hours_bot_instance
-    return jsonify(after_hours_bot_instance.get_status())
 
 @api_bp.route('/after-hours/config', methods=['POST'])
 def update_after_hours_config():
@@ -1659,18 +1333,6 @@ def tick_after_hours_bot():
         "result": res,
         "bot_state": after_hours_bot_instance.get_status()
     })
-
-@api_bp.route('/after-hours/portfolio', methods=['GET', 'POST'])
-def get_after_hours_portfolio():
-    """Returns dedicated portfolio metrics and holdings for NIGHTHAWK (₹1 Crore base balance)"""
-    if request.method == 'POST':
-        data = request.get_json(silent=True) or {}
-        client_positions = data.get('client_positions')
-        if client_positions is not None and isinstance(client_positions, list):
-            sync_after_hours_positions_from_client(client_positions)
-
-    summary = AfterHoursPaperTradingEngine.get_portfolio_summary()
-    return jsonify(summary)
 
 @api_bp.route('/after-hours/order', methods=['POST'])
 def place_after_hours_order():
@@ -1872,41 +1534,6 @@ def reset_after_hours_account():
         "status": after_hours_bot_instance.get_status()
     })
 
-@api_bp.route('/after-hours/reset-and-restart', methods=['POST'])
-def reset_and_restart_after_hours_bot():
-    """Squares off NIGHTHAWK positions, clears trade history, restores ₹10 Lakh capital, and restarts NIGHTHAWK"""
-    from app.services.bot import after_hours_bot_instance
-    AfterHoursPosition.query.delete()
-    AfterHoursTradeHistory.query.delete()
-    account = AfterHoursAccount.query.first()
-    if account:
-        account.cash_balance = 1000000.0
-    else:
-        account = AfterHoursAccount(cash_balance=1000000.0)
-        db.session.add(account)
-    db.session.commit()
-
-    after_hours_bot_instance.session_count = (after_hours_bot_instance.session_count or 1) + 1
-    after_hours_bot_instance.session_id = f"sess_{int(datetime.now().timestamp()*1000)}"
-    after_hours_bot_instance.session_trades = []
-    after_hours_bot_instance.session_metrics = {
-        "total_trades": 0, "total_buys": 0, "total_sells": 0, "net_realized_pnl": 0.0,
-        "total_charges": 0.0, "win_rate": 0.0, "wins": 0, "losses": 0
-    }
-    after_hours_bot_instance.logs = []
-    after_hours_bot_instance.is_running = True
-    after_hours_bot_instance.session_status = "RUNNING"
-    after_hours_bot_instance.session_start_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    after_hours_bot_instance.persist_state()
-    after_hours_bot_instance.add_log(f"🔄 [RESET & RESTART] NIGHTHAWK reset with ₹10 Lakh capital. Starting Session #{after_hours_bot_instance.session_count}", "SUCCESS")
-
-    return jsonify({
-        "success": True,
-        "message": f"NIGHTHAWK reset with ₹10 Lakh capital and restarted (Session #{after_hours_bot_instance.session_count})",
-        "bot_state": after_hours_bot_instance.get_status(),
-        "portfolio": AfterHoursPaperTradingEngine.get_portfolio_summary()
-    })
-
 def _build_after_hours_closed_trades_summary(trades):
     trades = (trades or [])[:100]
     closed = []
@@ -1961,14 +1588,6 @@ def _build_after_hours_closed_trades_summary(trades):
             "net_after_charges": round(total_pnl - total_charges, 2)
         }
     }
-
-@api_bp.route('/after-hours/closed-trades', methods=['GET'])
-@api_bp.route('/after-hours/trades/closed', methods=['GET'])
-def get_after_hours_closed_trades():
-    from app.services.paper_trader import prune_old_trades
-    prune_old_trades(AfterHoursTradeHistory, 100)
-    trades = AfterHoursTradeHistory.query.filter(AfterHoursTradeHistory.side.in_(["SELL", "COVER"])).order_by(AfterHoursTradeHistory.timestamp.desc()).limit(100).all()
-    return jsonify(_build_after_hours_closed_trades_summary(trades))
 
 @api_bp.route('/after-hours/reset', methods=['POST'])
 def reset_after_hours_bot():
@@ -2200,24 +1819,6 @@ def exit_all_swing_positions():
         results.append({"symbol": p.symbol, "res": res})
 
     return jsonify({"success": True, "closed_positions": len(results), "details": results})
-
-@api_bp.route('/swing/reset-account', methods=['POST'])
-def reset_swing_account():
-    from app.models.trading import SwingAccount, SwingPosition, SwingTradeHistory
-    from app import db
-    try:
-        SwingPosition.query.delete()
-        SwingTradeHistory.query.delete()
-        acc = SwingAccount.query.first()
-        if acc:
-            acc.cash_balance = 100000.0
-        else:
-            db.session.add(SwingAccount(cash_balance=100000.0))
-        db.session.commit()
-        return jsonify({"success": True, "message": "Swing trading account reset to ₹1,00,000.00 cash balance."})
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({"success": False, "error": str(e)}), 500
 
 @api_bp.route('/swing/gtt-basket', methods=['GET', 'POST'])
 def generate_swing_gtt_basket():

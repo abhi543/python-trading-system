@@ -1138,18 +1138,6 @@
         updateSoundUI();
     }
 
-    function toggleAudioAlerts() {
-        initBotAudioContext();
-        soundAlertsEnabled = !soundAlertsEnabled;
-        localStorage.setItem('bot_sound_enabled', soundAlertsEnabled);
-        updateSoundUI();
-        if (soundAlertsEnabled) {
-            playSignalChime('BUY');
-            showToast('Sound Alerts: Enabled', 'success');
-        } else {
-            showToast('Sound Alerts: Disabled', 'info');
-        }
-    }
 
     function updateSoundUI() {
         const icon = document.getElementById('audio-icon');
@@ -1400,9 +1388,6 @@
         if (modal) modal.style.display = 'none';
     }
 
-    function universalCopyText(text) {
-        return robustCopyToClipboard(text);
-    }
 
     function openKiteWithSymbol(e) {
         if (e && e.preventDefault) e.preventDefault();
@@ -2528,37 +2513,6 @@
         if (ribTrail) ribTrail.innerHTML = trailOn ? `<i class="fa-solid fa-anchor" style="color: var(--blue);"></i> Trailing SL: <strong>ON</strong>` : `<i class="fa-solid fa-anchor" style="color: var(--text-muted);"></i> Trailing SL: <strong>OFF</strong>`;
     }
 
-    function generateMiniSparkline(changePct, isBullish) {
-        const isUp = (changePct >= 0);
-        const strokeColor = isUp ? '#00f090' : '#ff3366';
-        const fillColor = isUp ? 'rgba(0, 240, 144, 0.12)' : 'rgba(255, 51, 102, 0.12)';
-        
-        const mag = Math.min(Math.abs(changePct || 0), 4.5);
-        const step = mag * 1.6;
-        let y1, y2, y3, y4, y5;
-        if (isUp) {
-            y1 = 17;
-            y2 = Math.max(3, 15 - (step * 0.4));
-            y3 = Math.max(3, 13 - (step * 0.7));
-            y4 = Math.max(3, 10 - (step * 1.0));
-            y5 = Math.max(3, 17 - (step * 2.8));
-        } else {
-            y1 = 4;
-            y2 = Math.min(18, 6 + (step * 0.4));
-            y3 = Math.min(18, 9 + (step * 0.7));
-            y4 = Math.min(18, 12 + (step * 1.0));
-            y5 = Math.min(18, 4 + (step * 2.8));
-        }
-        
-        const pathD = `M 2,${y1.toFixed(1)} Q 14,${y2.toFixed(1)} 28,${y3.toFixed(1)} T 54,${y5.toFixed(1)}`;
-        const areaD = `M 2,${y1.toFixed(1)} Q 14,${y2.toFixed(1)} 28,${y3.toFixed(1)} T 54,${y5.toFixed(1)} L 54,20 L 2,20 Z`;
-        
-        return `<svg width="56" height="22" viewBox="0 0 56 22" style="overflow: visible; display: inline-block; vertical-align: middle;">
-            <path d="${areaD}" fill="${fillColor}" />
-            <path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="54" cy="${y5.toFixed(1)}" r="2" fill="${strokeColor}" />
-        </svg>`;
-    }
 
     function toggleRadarVisibility() {
         const tableContainer = document.getElementById('radar-table-container');
@@ -2639,9 +2593,6 @@
         renderRadarTable(filtered);
     }
 
-    function filterRadarTable() {
-        applyRadarFilters();
-    }
 
     function syncStrategyUIHints() {
         const stratSelect = document.getElementById('bot-strategy');
@@ -2937,74 +2888,7 @@
         }
     }
 
-    async function applyRsiStrategyToAllBots() {
-        showToast('Applying RSI (Buy <= 20, Sell >= 80) across ALL bots...', 'info');
-        try {
-            const res = await fetch('/api/bot/apply-rsi-all', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ rsi_oversold: 20.0, rsi_overbought: 80.0, rsi_period: 14 })
-            });
-            const data = await res.json();
-            if (data.success) {
-                showToast('RSI 20/80 Strategy activated on ALL bots (Alpha, Nighthawk, Titan)!', 'success');
-                const stratSelect = document.getElementById('bot-strategy');
-                if (stratSelect) {
-                    stratSelect.value = 'RSI_20_80';
-                    localStorage.setItem('nifty_bot_strategy', 'RSI_20_80');
-                    if (typeof syncStrategyUIHints === 'function') syncStrategyUIHints();
-                    if (typeof updateConfigSummaryRibbon === 'function') updateConfigSummaryRibbon();
-                }
-                if (data.bots && data.bots.alpha && typeof updateBotUI === 'function') {
-                    updateBotUI(data.bots.alpha);
-                }
-                if (isBotActive) {
-                    tickBotNow();
-                }
-            } else {
-                showToast('Error applying RSI strategy: ' + (data.message || 'Unknown error'), 'error');
-            }
-        } catch (e) {
-            showToast('Network error applying RSI strategy: ' + e.message, 'error');
-        }
-    }
 
-    async function activateGreenDayBlueprint() {
-        showToast('Activating Daily & 2-Day Green Day Blueprint across all desks...', 'info');
-        try {
-            const res = await fetch('/api/bot/configure-green-day-blueprint', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    intraday_target_pct: 1.0,
-                    intraday_sl_pct: 0.8,
-                    daily_desk_target_pct: 2.0
-                })
-            });
-            const data = await res.json();
-            if (data.success) {
-                showToast('Green Day Blueprint ACTIVATED! Daily Profit Vault + 2-Day Swing Snapback Online!', 'success');
-                const stratSelect = document.getElementById('bot-strategy');
-                if (stratSelect) {
-                    stratSelect.value = 'VWAP_EMA_RSI';
-                    localStorage.setItem('nifty_bot_strategy', 'VWAP_EMA_RSI');
-                    if (typeof syncStrategyUIHints === 'function') syncStrategyUIHints();
-                    if (typeof updateConfigSummaryRibbon === 'function') updateConfigSummaryRibbon();
-                }
-                const slInput = document.getElementById('bot-stop-loss');
-                if (slInput) slInput.value = '0.8';
-                const tpInput = document.getElementById('bot-take-profit');
-                if (tpInput) tpInput.value = '1.0';
-                if (data.bots && data.bots.alpha && typeof updateBotUI === 'function') {
-                    updateBotUI(data.bots.alpha);
-                }
-            } else {
-                showToast('Error activating Green Day Blueprint: ' + (data.message || 'Unknown error'), 'error');
-            }
-        } catch (e) {
-            showToast('Network error: ' + e.message, 'error');
-        }
-    }
 
     function getTodayTradedSymbols() {
         const symbols = new Set();

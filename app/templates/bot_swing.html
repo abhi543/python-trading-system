@@ -1095,60 +1095,6 @@ async function updateSwingConfig() {
     }
 }
 
-async function applyRsiStrategyToAllBots() {
-    showToast('Applying RSI (Buy <= 20, Sell >= 80) across ALL bots...', 'info');
-    try {
-        const res = await fetch('/api/bot/apply-rsi-all', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ rsi_oversold: 20.0, rsi_overbought: 80.0, rsi_period: 14 })
-        });
-        const data = await res.json();
-        if (data.success) {
-            showToast('RSI 20/80 Strategy activated on ALL bots (Alpha, Nighthawk, Titan)!', 'success');
-            const elStrat = document.getElementById('config-strategy-select');
-            if (elStrat) {
-                elStrat.value = 'RSI_20_80';
-                swingState.selectedStrategy = 'RSI_20_80';
-            }
-            fetchSwingOverview();
-        } else {
-            showToast('Error applying RSI strategy: ' + (data.message || 'Unknown error'), 'error');
-        }
-    } catch (e) {
-        showToast('Network error applying RSI strategy: ' + e.message, 'error');
-    }
-}
-
-async function activateGreenDayBlueprint() {
-    showToast('Activating Daily & 2-Day Green Day Blueprint across all desks...', 'info');
-    try {
-        const res = await fetch('/api/bot/configure-green-day-blueprint', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                intraday_target_pct: 1.0,
-                intraday_sl_pct: 0.8,
-                daily_desk_target_pct: 2.0
-            })
-        });
-        const data = await res.json();
-        if (data.success) {
-            showToast('Green Day Blueprint ACTIVATED! Daily Profit Vault + 2-Day Swing Snapback Online!', 'success');
-            const elStrat = document.getElementById('config-strategy-select');
-            if (elStrat) {
-                elStrat.value = 'RSI_20_80';
-                swingState.selectedStrategy = 'RSI_20_80';
-            }
-            fetchSwingOverview();
-        } else {
-            showToast('Error activating Green Day Blueprint: ' + (data.message || 'Unknown error'), 'error');
-        }
-    } catch (e) {
-        showToast('Network error: ' + e.message, 'error');
-    }
-}
-
 async function manualBuySwing(symbol, price, strategy, sl, tp, score) {
     const capital = Math.max(15000.0, swingState.capitalPerTrade || 15000.0);
     const qty = Math.max(1, Math.floor(capital / price));
