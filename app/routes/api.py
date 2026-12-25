@@ -3,12 +3,9 @@ import json
 from datetime import datetime
 from flask import Blueprint, request, jsonify
 from app import db
-from app.models.trading import (
-    Account, WatchlistItem, TradeHistory, Position,
-    AfterHoursAccount, AfterHoursPosition, AfterHoursTradeHistory
-)
+from app.models.trading import Account, WatchlistItem, TradeHistory, Position
 from app.services.market_data import MarketDataService
-from app.services.paper_trader import PaperTradingEngine, AfterHoursPaperTradingEngine
+from app.services.paper_trader import PaperTradingEngine
 
 api_bp = Blueprint('api', __name__)
 
@@ -51,8 +48,7 @@ def get_top_turnover():
 
 @api_bp.route('/bot/ai-signals', methods=['GET', 'POST', 'DELETE'])
 def manage_ai_signals():
-    from app.services.bot import bot_instance, after_hours_bot_instance
-    from app.services.swing_bot import swing_bot_instance
+    from app.services.bot import bot_instance
     if request.method == 'POST':
         data = request.get_json(silent=True) or {}
         signals = data.get('signals', {})
@@ -72,33 +68,19 @@ def manage_ai_signals():
         except Exception:
             pass
         res_alpha = bot_instance.update_ai_signals(signals, metadata=meta)
-        res_night = after_hours_bot_instance.update_ai_signals(signals, metadata=meta)
-        res_titan = swing_bot_instance.update_ai_signals(signals, metadata=meta)
         return jsonify({
             "success": True,
             "count": len(signals),
             "summary": res_alpha,
-            "bots": {
-                "ALPHA": res_alpha,
-                "NIGHTHAWK": res_night,
-                "TITAN": res_titan
-            }
+            "bots": {"ALPHA": res_alpha}
         })
     elif request.method == 'DELETE':
         bot_instance.update_ai_signals({}, metadata={})
-        after_hours_bot_instance.update_ai_signals({}, metadata={})
-        swing_bot_instance.update_ai_signals({}, metadata={})
-        return jsonify({"success": True, "message": "Cleared AI signals across ALPHA, NIGHTHAWK, and TITAN"})
+        return jsonify({"success": True, "message": "Cleared AI signals on ALPHA"})
     else:
         alpha_sum = bot_instance.get_ai_signals_summary()
-        night_sum = after_hours_bot_instance.get_ai_signals_summary()
-        titan_sum = swing_bot_instance.get_ai_signals_summary()
         result = dict(alpha_sum)
-        result["bots"] = {
-            "ALPHA": dict(alpha_sum),
-            "NIGHTHAWK": night_sum,
-            "TITAN": titan_sum
-        }
+        result["bots"] = {"ALPHA": dict(alpha_sum)}
         return jsonify(result)
 
 def sync_positions_from_client(client_positions, explicit_clear=False):
@@ -170,93 +152,6 @@ def sync_positions_from_client(client_positions, explicit_clear=False):
         PaperTradingEngine.reconcile_account_balance()
     except Exception:
         pass
-
-def sync_after_hours_positions_from_client(client_positions, explicit_clear=False):
-    if client_positions is None or not isinstance(client_positions, list):
-        return
-    try:
-        from app.models.trading import AfterHoursPosition
-        from app import db
-        from app.services.paper_trader import AfterHoursPaperTradingEngine
-
-        if len(client_positions) == 0:
-            if explicit_clear:
-                AfterHoursPosition.query.delete()
-                db.session.commit()
-                AfterHoursPaperTradingEngine.reconcile_account_balance()
-            return
-
-        existing = {p.symbol: p for p in AfterHoursPosition.query.all()}
-        client_symbols = set()
-        for cp in client_positions:
-            sym = cp.get('symbol')
-            if not sym:
-                continue
-            client_symbols.add(sym)
-            p = existing.get(sym)
-            if not p:
-                p = AfterHoursPosition(
-                    symbol=sym,
-                    side=cp.get('side', 'LONG'),
-                    quantity=float(cp.get('quantity', 0)),
-                    average_price=float(cp.get('average_price', 0)),
-                    peak_price=float(cp.get('peak_price', 0) or cp.get('average_price', 0)),
-                    stop_loss=float(cp.get('stop_loss', 0)),
-                    take_profit=float(cp.get('take_profit', 0)),
-                    trailing_active=bool(cp.get('trailing_active', False))
-                )
-                db.session.add(p)
-            else:
-                p.side = cp.get('side', p.side)
-                p.quantity = float(cp.get('quantity', p.quantity))
-                p.average_price = float(cp.get('average_price', p.average_price))
-        
-        if len(client_symbols) > 0:
-            for sym, p in existing.items():
-                if sym not in client_symbols:
-                    db.session.delete(p)
-
-        db.session.commit()
-        AfterHoursPaperTradingEngine.reconcile_account_balance()
-    except Exception:
-        pass
-
-def sync_closed_trades_from_client(client_closed_trades):
-    if not client_closed_trades or not isinstance(client_closed_trades, list):
-        return
-    try:
-        from app.models.trading import TradeHistory
-        from app import db
-        from datetime import datetime
-        existing_count = TradeHistory.query.count()
-        if existing_count == 0 and len(client_closed_trades) > 0:
-            for ct in client_closed_trades[:100]:
-                ts_str = ct.get("timestamp")
-                try:
-                    ts = datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S") if ts_str else datetime.now()
-                except Exception:
-                    ts = datetime.now()
-                trade = TradeHistory(
-                    symbol=ct.get("symbol", "NIFTY"),
-                    side=ct.get("side", "SELL"),
-                    quantity=float(ct.get("quantity", 0)),
-                    price=float(ct.get("price") or ct.get("exit_price") or 0.0),
-                    total=float(ct.get("total_value") or ct.get("total") or 0.0),
-                    realized_pnl=float(ct.get("realized_pnl", 0.0)),
-                    charges=float(ct.get("charges", 0.0)),
-                    timestamp=ts
-                )
-                db.session.add(trade)
-            db.session.commit()
-            from app.services.paper_trader import prune_old_trades
-            prune_old_trades(TradeHistory, 100)
-    except Exception:
-        pass
-
-def sync_after_hours_closed_trades_from_client(client_closed_trades):
-    # Closed trade history in database is the definitive source of truth.
-    # We do NOT resurrect old deleted trades from client localStorage.
-    return
 
 @api_bp.route('/terminal/portfolio', methods=['GET', 'POST'])
 def get_terminal_portfolio():
@@ -524,11 +419,7 @@ def get_daily_trades_calendar():
     Also accepts optional client_trades payload to merge persistent client-side trades.
     """
     from datetime import datetime, timedelta, timezone
-    from app.models.trading import TradeHistory, AfterHoursTradeHistory
-    try:
-        from app.models.trading import SwingTradeHistory
-    except Exception:
-        SwingTradeHistory = None
+    from app.models.trading import TradeHistory
 
     bot_type = request.args.get('bot_type')
     body = request.get_json(silent=True) or {}
@@ -557,48 +448,6 @@ def get_daily_trades_calendar():
                     "realized_pnl": float(t.realized_pnl or 0.0),
                     "charges": float(getattr(t, 'charges', 0.0) or 0.0),
                     "timestamp": t.timestamp
-                })
-        except Exception:
-            pass
-
-    # 2. NIGHTHAWK trades
-    if bot_type in ['nighthawk', 'after_hours', 'all']:
-        try:
-            ah_trades = AfterHoursTradeHistory.query.filter(AfterHoursTradeHistory.side.in_(["SELL", "COVER"])).all()
-            for t in ah_trades:
-                all_raw_trades.append({
-                    "id": f"ah_{t.id}",
-                    "desk": "NIGHTHAWK",
-                    "symbol": t.symbol,
-                    "displayName": t.symbol.replace('.NS', ''),
-                    "side": t.side,
-                    "quantity": t.quantity,
-                    "price": t.price,
-                    "total": t.total,
-                    "realized_pnl": float(t.realized_pnl or 0.0),
-                    "charges": float(getattr(t, 'charges', 0.0) or 0.0),
-                    "timestamp": t.timestamp
-                })
-        except Exception:
-            pass
-
-    # 3. SWING (TITAN) trades
-    if bot_type in ['swing', 'titan', 'all'] and SwingTradeHistory:
-        try:
-            swing_trades = SwingTradeHistory.query.filter(SwingTradeHistory.side.in_(["SELL", "COVER"])).all()
-            for t in swing_trades:
-                all_raw_trades.append({
-                    "id": f"swing_{t.id}",
-                    "desk": "TITAN",
-                    "symbol": t.symbol,
-                    "displayName": t.symbol.replace('.NS', ''),
-                    "side": t.side,
-                    "quantity": t.quantity,
-                    "price": t.price,
-                    "total": t.total,
-                    "realized_pnl": float(t.realized_pnl or 0.0),
-                    "charges": float(getattr(t, 'charges', 0.0) or 0.0),
-                    "timestamp": getattr(t, 'exit_date', None) or (t.timestamp if hasattr(t, 'timestamp') else datetime.now(timezone.utc))
                 })
         except Exception:
             pass
@@ -773,13 +622,8 @@ def complete_system_reset():
     4. Resets scanner results, trade sessions, and logs across all bots.
     5. Restores default watchlists.
     """
-    from app.models.trading import (
-        Position, Account, WatchlistItem, NIFTY_50_DEFAULT,
-        AfterHoursPosition, AfterHoursAccount,
-        SwingPosition, SwingAccount
-    )
-    from app.services.bot import bot_instance, after_hours_bot_instance
-    from app.services.swing_bot import swing_bot_instance
+    from app.models.trading import Position, Account, WatchlistItem, NIFTY_50_DEFAULT
+    from app.services.bot import bot_instance
 
     body = request.get_json(silent=True) or {}
     desk = str(body.get('desk') or 'all').lower()
@@ -802,45 +646,6 @@ def complete_system_reset():
             "trades_executed": 0, "scanner_results": []
         }
         bot_instance.start_new_session()
-
-    # 2. Reset NIGHTHAWK (After-Hours Desk)
-    if desk in ('all', 'nighthawk'):
-        AfterHoursPosition.query.delete()
-        AfterHoursTradeHistory.query.delete()
-        ah_account = AfterHoursAccount.query.first()
-        if ah_account:
-            ah_account.cash_balance = 1000000.0
-        else:
-            db.session.add(AfterHoursAccount(cash_balance=1000000.0))
-
-        after_hours_bot_instance.stop()
-        after_hours_bot_instance.is_running = False
-        after_hours_bot_instance.session_status = "STOPPED"
-        after_hours_bot_instance.logs = []
-        after_hours_bot_instance.last_scan_summary = {
-            "total_scanned": 0, "buys_found": 0, "sells_found": 0,
-            "trades_executed": 0, "scanner_results": []
-        }
-        after_hours_bot_instance.session_trades = []
-        after_hours_bot_instance.session_metrics = {
-            "total_trades": 0, "total_buys": 0, "total_sells": 0, "net_realized_pnl": 0.0,
-            "total_charges": 0.0, "win_rate": 0.0, "wins": 0, "losses": 0
-        }
-        after_hours_bot_instance.persist_state()
-
-    # 3. Reset TITAN (Swing Desk)
-    if desk in ('all', 'titan', 'swing'):
-        SwingPosition.query.delete()
-        swing_acc = SwingAccount.query.first()
-        if swing_acc:
-            swing_acc.cash_balance = 100000.0
-        else:
-            db.session.add(SwingAccount(cash_balance=100000.0))
-
-        swing_bot_instance.logs = []
-        swing_bot_instance.last_scan_summary = {
-            "total_scanned": 0, "buys_found": 0, "scanner_results": []
-        }
 
     try:
         db.session.commit()
@@ -1101,25 +906,17 @@ def stop_bot():
 
 @api_bp.route('/bot/stop-all', methods=['POST'])
 def stop_all_bots():
-    """Emergency master kill switch to halt both ALPHA and NIGHTHAWK bots simultaneously."""
-    from app.services.bot import bot_instance, after_hours_bot_instance
-    alpha_res = {}
-    nighthawk_res = {}
+    """Emergency master kill switch to halt ALPHA bot immediately."""
+    from app.services.bot import bot_instance
     try:
         alpha_res = bot_instance.stop()
     except Exception as e:
         alpha_res = {"success": False, "error": str(e)}
 
-    try:
-        nighthawk_res = after_hours_bot_instance.stop()
-    except Exception as e:
-        nighthawk_res = {"success": False, "error": str(e)}
-
     return jsonify({
         "success": True,
-        "message": "Both ALPHA (Day Bot) and NIGHTHAWK (Night Bot) have been STOPPED immediately.",
-        "alpha": alpha_res,
-        "nighthawk": nighthawk_res
+        "message": "ALPHA bot has been STOPPED immediately.",
+        "alpha": alpha_res
     })
 
 @api_bp.route('/bot/config', methods=['POST'])
@@ -1243,646 +1040,6 @@ def update_alpha_position_sl_tp():
         "symbol": symbol,
         "stop_loss": pos.stop_loss,
         "take_profit": pos.take_profit
-    })
-
-# ==============================================================================
-# DEDICATED AFTER-HOURS BOT API ENDPOINTS (ISOLATED RULES & ENGINE)
-# ==============================================================================
-@api_bp.route('/after-hours/overview', methods=['GET', 'POST'])
-def get_after_hours_overview():
-    """
-    Consolidated single-flight endpoint for NIGHTHAWK:
-    Combines status, portfolio metrics, active holdings, and closed trades summary in 1 request.
-    Reduces Vercel serverless function invocations by 66%.
-    """
-    from app.services.bot import after_hours_bot_instance
-    from app.services.paper_trader import AfterHoursPaperTradingEngine
-    from app.models.trading import AfterHoursTradeHistory
-
-    if request.method == 'POST':
-        body = request.get_json(silent=True) or {}
-        client_positions = body.get('client_positions')
-        explicit_clear = bool(body.get('explicit_clear', False))
-        sync_after_hours_positions_from_client(client_positions, explicit_clear=explicit_clear)
-        client_closed_trades = body.get('client_closed_trades')
-        sync_after_hours_closed_trades_from_client(client_closed_trades)
-        # Bot running state is controlled strictly via explicit /start, /stop, and /reset endpoints.
-        # Background polling should NOT inadvertently restart a stopped bot.
-        client_ai_signals = body.get('client_ai_signals')
-        if client_ai_signals and isinstance(client_ai_signals, dict) and not getattr(after_hours_bot_instance, "ai_signals", None):
-            sig_dict = client_ai_signals.get('signals') or client_ai_signals
-            if sig_dict and isinstance(sig_dict, dict):
-                after_hours_bot_instance.update_ai_signals(sig_dict, metadata=client_ai_signals.get('metadata'))
-
-    status_data = after_hours_bot_instance.get_status()
-    portfolio_data = AfterHoursPaperTradingEngine.get_portfolio_summary()
-    from app.services.paper_trader import prune_old_trades
-    prune_old_trades(AfterHoursTradeHistory, 100)
-    trades = AfterHoursTradeHistory.query.filter(AfterHoursTradeHistory.side.in_(["SELL", "COVER"])).order_by(AfterHoursTradeHistory.timestamp.desc()).limit(100).all()
-    closed_data = _build_after_hours_closed_trades_summary(trades)
-
-    return jsonify({
-        "status": status_data,
-        "portfolio": portfolio_data,
-        "closed_trades": closed_data
-    })
-
-@api_bp.route('/after-hours/config', methods=['POST'])
-def update_after_hours_config():
-    from app.services.bot import after_hours_bot_instance
-    config = request.get_json(silent=True) or {}
-    after_hours_bot_instance.update_config(config)
-    return jsonify({
-        "status": "config_updated",
-        "bot_state": after_hours_bot_instance.get_status()
-    })
-
-@api_bp.route('/after-hours/start', methods=['POST'])
-def start_after_hours_bot():
-    from app.services.bot import after_hours_bot_instance
-    config = request.get_json(silent=True) or {}
-    res = after_hours_bot_instance.start(config)
-    return jsonify(res)
-
-@api_bp.route('/after-hours/stop', methods=['POST'])
-def stop_after_hours_bot():
-    from app.services.bot import after_hours_bot_instance
-    res = after_hours_bot_instance.stop()
-    return jsonify(res)
-
-@api_bp.route('/after-hours/tick', methods=['POST'])
-def tick_after_hours_bot():
-    from app.services.bot import after_hours_bot_instance
-    body = request.get_json(silent=True) or {}
-    cfg = body.get("config") or body
-    if cfg and isinstance(cfg, dict):
-        after_hours_bot_instance.update_config(cfg)
-
-    client_running = body.get('is_running')
-    if client_running is not None:
-        after_hours_bot_instance.is_running = bool(client_running)
-
-    client_positions = body.get('client_positions')
-    sync_after_hours_positions_from_client(client_positions)
-
-    event = body.get('event') or 'AFTER_HOURS_WALK'
-    symbol = body.get('symbol')
-    res = after_hours_bot_instance.evaluate_signals(simulation_event=event, target_symbol=symbol)
-    return jsonify({
-        "status": "evaluated",
-        "result": res,
-        "bot_state": after_hours_bot_instance.get_status()
-    })
-
-@api_bp.route('/after-hours/order', methods=['POST'])
-def place_after_hours_order():
-    """Manual order / position adjustment for NIGHTHAWK desk"""
-    data = request.get_json()
-    if not data:
-        return jsonify({"success": False, "message": "No data provided"}), 400
-
-    symbol = data.get("symbol")
-    side = data.get("side")
-    quantity = data.get("quantity")
-    execution_price = data.get("execution_price")
-
-    if not symbol or not side or quantity is None:
-        return jsonify({"success": False, "message": "symbol, side, and quantity are required"}), 400
-
-    try:
-        quantity = float(quantity)
-    except ValueError:
-        return jsonify({"success": False, "message": "quantity must be a valid number"}), 400
-
-    exec_price = float(execution_price) if execution_price else None
-    result = AfterHoursPaperTradingEngine.execute_order(
-        symbol=symbol, side=side, quantity=quantity, execution_price=exec_price, force_bypass_day_limit=True
-    )
-    
-    # Build complete closed trade details if exiting
-    if side in ("SELL", "COVER") and result.get("success"):
-        from datetime import datetime
-        entry_p = float(result.get("entry_price", 0.0) or execution_price or result.get("price", 0.0))
-        exit_p = float(result.get("price", 0.0))
-        pnl = float(result.get("realized_pnl", 0.0))
-        cost_basis = round(quantity * (entry_p if entry_p > 0 else 1.0), 2)
-        roi_pct = round((pnl / cost_basis) * 100, 2) if cost_basis > 0 else 0.0
-        chg_dict = result.get("charges") if isinstance(result.get("charges"), dict) else {}
-        chg_val = float(chg_dict.get("total_charges", 0.0) if isinstance(chg_dict, dict) else 0.0)
-        closed_trade = {
-            "id": result.get("trade_id") or int(datetime.now().timestamp() * 1000),
-            "symbol": symbol,
-            "displayName": symbol.replace('.NS', ''),
-            "side": side,
-            "quantity": quantity,
-            "entry_price": entry_p,
-            "exit_price": exit_p,
-            "price": exit_p,
-            "total_value": round(quantity * exit_p, 2),
-            "charges": chg_val,
-            "brokerage": round(float(chg_dict.get("brokerage", 0.0)), 2),
-            "stt": round(float(chg_dict.get("stt", 0.0)), 2),
-            "exchange_charges": round(float(chg_dict.get("exchange_charges", 0.0)), 2),
-            "sebi_charges": round(float(chg_dict.get("sebi_charges", 0.0)), 2),
-            "gst": round(float(chg_dict.get("gst", 0.0)), 2),
-            "stamp_duty": round(float(chg_dict.get("stamp_duty", 0.0)), 2),
-            "net_proceeds": round((quantity * exit_p) - chg_val, 2),
-            "realized_pnl": pnl,
-            "roi_pct": roi_pct,
-            "is_win": pnl >= 0,
-            "action": side,
-            "signal": "MANUAL_EXIT",
-            "reason": f"Manual {side} exit by operator",
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        }
-        result["closed_trade"] = closed_trade
-
-    status_code = 200 if result.get("success") else 400
-    return jsonify(result), status_code
-
-@api_bp.route('/after-hours/positions/exit-all', methods=['POST'])
-def exit_all_after_hours_positions():
-    """Square off all NIGHTHAWK positions and return margin to 1 Crore cash balance"""
-    body = request.get_json(silent=True) or {}
-    client_positions = body.get('client_positions')
-    if client_positions and isinstance(client_positions, list):
-        sync_after_hours_positions_from_client(client_positions)
-
-    from app.services.bot import after_hours_bot_instance
-    from datetime import datetime
-
-    positions = AfterHoursPosition.query.filter(AfterHoursPosition.quantity > 0).all()
-    if not positions:
-        return jsonify({
-            "success": True,
-            "message": "No open NIGHTHAWK positions to square off.",
-            "exited_count": 0,
-            "total_pnl": 0.0,
-            "portfolio": AfterHoursPaperTradingEngine.get_portfolio_summary(),
-            "closed_trades": []
-        })
-
-    exited_count = 0
-    total_realized_pnl = 0.0
-    closed_trades = []
-
-    for pos in positions:
-        sym = pos.symbol
-        qty = pos.quantity
-        pos_side = getattr(pos, 'side', 'LONG') or 'LONG'
-        quote = MarketDataService.get_quote(sym)
-        p = quote.get("price", pos.average_price) if "error" not in quote else pos.average_price
-
-        exit_side = "COVER" if pos_side == "SHORT" else "SELL"
-        res = AfterHoursPaperTradingEngine.execute_order(sym, exit_side, qty, execution_price=p, force_bypass_day_limit=True)
-        if res.get("success"):
-            exited_count += 1
-            pnl = float(res.get("realized_pnl") or 0.0)
-            total_realized_pnl += pnl
-            chg_dict = res.get("charges") if isinstance(res.get("charges"), dict) else {}
-            chg = float(chg_dict.get("total_charges", 0.0) if isinstance(chg_dict, dict) else 0.0)
-            entry_p = float(pos.average_price or p)
-            cost_basis = round(qty * (entry_p if entry_p > 0 else 1.0), 2)
-            roi_pct = round((pnl / cost_basis) * 100, 2) if cost_basis > 0 else 0.0
-
-            trade_record = {
-                "id": res.get("trade_id") or (int(datetime.now().timestamp() * 1000) + len(closed_trades)),
-                "symbol": sym,
-                "displayName": sym.replace(".NS", ""),
-                "side": exit_side,
-                "quantity": qty,
-                "entry_price": entry_p,
-                "exit_price": p,
-                "price": p,
-                "total_value": round(qty * p, 2),
-                "charges": chg,
-                "brokerage": round(float(chg_dict.get("brokerage", 0.0)), 2),
-                "stt": round(float(chg_dict.get("stt", 0.0)), 2),
-                "exchange_charges": round(float(chg_dict.get("exchange_charges", 0.0)), 2),
-                "sebi_charges": round(float(chg_dict.get("sebi_charges", 0.0)), 2),
-                "gst": round(float(chg_dict.get("gst", 0.0)), 2),
-                "stamp_duty": round(float(chg_dict.get("stamp_duty", 0.0)), 2),
-                "net_proceeds": round((qty * p) - chg, 2),
-                "realized_pnl": pnl,
-                "roi_pct": roi_pct,
-                "is_win": pnl >= 0,
-                "action": exit_side,
-                "signal": "MANUAL_EXIT_ALL",
-                "reason": f"Manual Operator Square-Off All Positions @ ₹{p:.2f}",
-                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            }
-            closed_trades.append(trade_record)
-            after_hours_bot_instance.record_session_trade(trade_record)
-
-    after_hours_bot_instance.add_log(f"⚡ [MANUAL SQUARE OFF] Liquidated {exited_count} NIGHTHAWK positions | Net P&L: ₹{total_realized_pnl:+,.2f}", "WARNING")
-
-    return jsonify({
-        "success": True,
-        "message": f"Successfully squared off {exited_count} NIGHTHAWK positions.",
-        "exited_count": exited_count,
-        "total_pnl": round(total_realized_pnl, 2),
-        "portfolio": AfterHoursPaperTradingEngine.get_portfolio_summary(),
-        "closed_trades": closed_trades
-    })
-
-@api_bp.route('/after-hours/reset-account', methods=['POST'])
-def reset_after_hours_account():
-    """Resets NIGHTHAWK account back to ₹10,00,000 (10 Lakh), wipes positions and closed trades, and STOPS the bot"""
-    from app.services.bot import after_hours_bot_instance
-    after_hours_bot_instance.stop()
-    after_hours_bot_instance.is_running = False
-    after_hours_bot_instance.session_status = "STOPPED"
-
-    AfterHoursPosition.query.delete()
-    AfterHoursTradeHistory.query.delete()
-    account = AfterHoursAccount.query.first()
-    if account:
-        account.cash_balance = 1000000.0  # 10 Lakh
-    else:
-        account = AfterHoursAccount(cash_balance=1000000.0)
-        db.session.add(account)
-    db.session.commit()
-
-    after_hours_bot_instance.logs = []
-    after_hours_bot_instance.last_scan_summary = {
-        "total_scanned": 0, "buys_found": 0, "sells_found": 0, "trades_executed": 0, "scanner_results": []
-    }
-    after_hours_bot_instance.session_trades = []
-    after_hours_bot_instance.session_metrics = {
-        "total_trades": 0, "total_buys": 0, "total_sells": 0, "net_realized_pnl": 0.0,
-        "total_charges": 0.0, "win_rate": 0.0, "wins": 0, "losses": 0
-    }
-    after_hours_bot_instance.persist_state()
-
-    return jsonify({
-        "success": True,
-        "message": "NIGHTHAWK portfolio reset to ₹10,00,000 (10 Lakh) fresh capital, all P&L wiped to 0.0, and bot STOPPED!",
-        "portfolio": {
-            "cash_balance": 1000000.0,
-            "total_equity": 1000000.0,
-            "available_margin": 1000000.0,
-            "buying_power": 5000000.0,
-            "realized_pnl": 0.0,
-            "unrealized_pnl": 0.0,
-            "day_pnl": 0.0,
-            "day_realized_pnl": 0.0,
-            "margin_used": 0.0,
-            "market_value": 0.0,
-            "positions": [],
-            "wallet_balance": 1000000.0
-        },
-        "status": after_hours_bot_instance.get_status()
-    })
-
-def _build_after_hours_closed_trades_summary(trades):
-    trades = (trades or [])[:100]
-    closed = []
-    total_pnl = 0.0
-    total_charges = 0.0
-    wins = 0
-    losses = 0
-
-    for t in trades:
-        pnl = t.realized_pnl or 0.0
-        charges = round(getattr(t, 'charges', 0.0) or 0.0, 2)
-        total_pnl += pnl
-        total_charges += charges
-        if pnl > 0:
-            wins += 1
-        elif pnl < 0:
-            losses += 1
-
-        cost_basis = (t.total + pnl) if t.side == 'COVER' else (t.total - pnl)
-        roi_pct = round((pnl / cost_basis) * 100, 2) if cost_basis > 0 else 0.0
-        entry_p = round(cost_basis / t.quantity, 2) if (t.quantity > 0 and cost_basis > 0) else t.price
-
-        closed.append({
-            "id": t.id,
-            "symbol": t.symbol,
-            "displayName": t.symbol.replace(".NS", ""),
-            "side": t.side,
-            "quantity": t.quantity,
-            "entry_price": entry_p,
-            "exit_price": t.price,
-            "price": t.price,
-            "total_value": round(t.total, 2),
-            "turnover": round(t.total, 2),
-            "realized_pnl": round(pnl, 2),
-            "charges": charges,
-            "net_pnl": round(pnl - charges, 2),
-            "roi_pct": roi_pct,
-            "timestamp": t.timestamp.strftime("%Y-%m-%d %H:%M:%S") if t.timestamp else ""
-        })
-
-    win_rate = round((wins / len(closed) * 100), 1) if closed else 0.0
-
-    return {
-        "trades": closed,
-        "summary": {
-            "total_closed": len(closed),
-            "wins": wins,
-            "losses": losses,
-            "win_rate": win_rate,
-            "net_realized_pnl": round(total_pnl, 2),
-            "total_charges": round(total_charges, 2),
-            "net_after_charges": round(total_pnl - total_charges, 2)
-        }
-    }
-
-@api_bp.route('/after-hours/reset', methods=['POST'])
-def reset_after_hours_bot():
-    from app.services.bot import after_hours_bot_instance
-    after_hours_bot_instance.start_new_session()
-    after_hours_bot_instance.logs = []
-    after_hours_bot_instance.last_scan_summary = {
-        "total_scanned": 0,
-        "buys_found": 0,
-        "sells_found": 0,
-        "trades_executed": 0,
-        "scanner_results": []
-    }
-    after_hours_bot_instance.persist_state()
-    return jsonify({
-        "success": True,
-        "message": "After-Hours Bot session and logs reset successfully!",
-        "bot_state": after_hours_bot_instance.get_status()
-    })
-
-@api_bp.route('/after-hours/session-report', methods=['GET', 'DELETE', 'POST'])
-def get_after_hours_session_report():
-    from app.services.bot import after_hours_bot_instance
-    if request.method in ('DELETE', 'POST'):
-        after_hours_bot_instance.start_new_session()
-        return jsonify({"success": True, "message": "Nighthawk session report reset."})
-    return jsonify({
-        "session": {
-            "session_id": after_hours_bot_instance.session_id,
-            "session_count": after_hours_bot_instance.session_count,
-            "status": after_hours_bot_instance.session_status,
-            "start_time": after_hours_bot_instance.session_start_time,
-            "stop_time": after_hours_bot_instance.session_stop_time,
-            "trades": after_hours_bot_instance.session_trades,
-            "metrics": after_hours_bot_instance.session_metrics,
-            "past_sessions": after_hours_bot_instance.past_sessions
-        }
-    })
-
-# ==============================================================================
-# SWING TRADING BOT (TITAN) API ROUTES
-# ==============================================================================
-
-def sync_swing_positions_from_client(client_positions, explicit_clear=False):
-    if client_positions is None or not isinstance(client_positions, list):
-        return
-    try:
-        from app.models.trading import SwingPosition, SwingAccount
-        from app import db
-        if len(client_positions) == 0:
-            if explicit_clear:
-                SwingPosition.query.delete()
-                db.session.commit()
-            return
-
-        db_positions = SwingPosition.query.all()
-        if len(db_positions) == 0 and len(client_positions) > 0:
-            # Enforce Titan's maximum 10 concurrent positions when restoring from client cache
-            sorted_cp = sorted(
-                [cp for cp in client_positions if cp.get("symbol") and float(cp.get("quantity", 0)) > 0],
-                key=lambda x: float(x.get("unrealized_pnl", 0) or 0),
-                reverse=True
-            )[:10]
-            for cp in sorted_cp:
-                sym = cp.get("symbol")
-                qty = float(cp.get("quantity", 0))
-                if sym and qty > 0:
-                    pos = SwingPosition(
-                        symbol=sym,
-                        side=cp.get("side", "LONG"),
-                        quantity=qty,
-                        average_price=float(cp.get("average_price", 0)),
-                        peak_price=float(cp.get("peak_price", cp.get("average_price", 0))),
-                        stop_loss=float(cp.get("stop_loss", 0)),
-                        take_profit=float(cp.get("take_profit", 0)),
-                        strategy=cp.get("strategy", "VORTEX"),
-                        confluence_score=int(cp.get("confluence_score", 85)),
-                        trailing_active=bool(cp.get("trailing_active", False))
-                    )
-                    db.session.add(pos)
-            db.session.commit()
-    except Exception as e:
-        db.session.rollback()
-
-@api_bp.route('/swing/overview', methods=['GET', 'POST'])
-def get_swing_overview():
-    from app.services.swing_bot import swing_bot_instance, SwingPaperTradingEngine
-    from app.models.trading import SwingTradeHistory
-
-    if request.method == 'POST':
-        client_data = request.get_json(silent=True) or {}
-        client_positions = client_data.get('client_positions')
-        explicit_clear = client_data.get('explicit_clear', False)
-        if client_positions is not None:
-            sync_swing_positions_from_client(client_positions, explicit_clear=explicit_clear)
-
-        client_running = client_data.get('is_running')
-        if client_running is not None:
-            swing_bot_instance.is_running = bool(client_running)
-
-    portfolio = SwingPaperTradingEngine.get_portfolio_summary()
-    status = swing_bot_instance.get_status()
-    scorecard = swing_bot_instance.get_strategy_scorecard()
-
-    trades = SwingTradeHistory.query.order_by(SwingTradeHistory.timestamp.desc()).limit(50).all()
-    trades_data = []
-    for t in trades:
-        trades_data.append({
-            "id": t.id,
-            "symbol": t.symbol,
-            "displayName": t.symbol.replace('.NS', '').replace('.BO', ''),
-            "side": t.side,
-            "quantity": t.quantity,
-            "price": t.price,
-            "entry_price": t.entry_price,
-            "total": t.total,
-            "realized_pnl": t.realized_pnl,
-            "roi_pct": t.roi_pct,
-            "charges": t.charges,
-            "strategy": t.strategy,
-            "days_held": t.days_held,
-            "exit_reason": t.exit_reason,
-            "timestamp": t.timestamp.strftime("%Y-%m-%d %H:%M") if t.timestamp else ""
-        })
-
-    return jsonify({
-        "status": status,
-        "portfolio": portfolio,
-        "strategy_scorecard": scorecard,
-        "trades": trades_data
-    })
-
-@api_bp.route('/swing/scan', methods=['POST'])
-def run_swing_scan():
-    from app.services.swing_bot import swing_bot_instance
-    body = request.get_json(silent=True) or {}
-    client_running = body.get('is_running')
-    if client_running is not None:
-        swing_bot_instance.is_running = bool(client_running)
-
-    client_positions = body.get('client_positions')
-    if client_positions is not None:
-        sync_swing_positions_from_client(client_positions)
-
-    scan_summary = swing_bot_instance.scan_and_evaluate()
-    return jsonify({
-        "success": True,
-        "scan_summary": scan_summary
-    })
-
-@api_bp.route('/swing/config', methods=['POST'])
-def update_swing_config():
-    from app.services.swing_bot import swing_bot_instance
-    data = request.get_json() or {}
-    if "selected_strategy" in data:
-        swing_bot_instance.selected_strategy = str(data["selected_strategy"]).upper()
-    if "allocation_per_trade" in data:
-        swing_bot_instance.allocation_per_trade = max(15000.0, float(data["allocation_per_trade"]))
-    if "max_positions" in data:
-        raw_max = int(data["max_positions"])
-        swing_bot_instance.max_positions = 10 if (raw_max <= 0 or raw_max > 10) else raw_max
-    if "scan_mode" in data:
-        swing_bot_instance.scan_mode = str(data["scan_mode"])
-    if "strict_ai_mode" in data:
-        swing_bot_instance.strict_ai_mode = bool(data["strict_ai_mode"])
-
-    swing_bot_instance.persist_state()
-    return jsonify({
-        "success": True,
-        "config": {
-            "selected_strategy": swing_bot_instance.selected_strategy,
-            "allocation_per_trade": swing_bot_instance.allocation_per_trade,
-            "max_positions": swing_bot_instance.max_positions,
-            "is_unlimited_positions": (not swing_bot_instance.max_positions or swing_bot_instance.max_positions <= 0),
-            "scan_mode": swing_bot_instance.scan_mode,
-            "strict_ai_mode": getattr(swing_bot_instance, "strict_ai_mode", False)
-        }
-    })
-
-@api_bp.route('/swing/start', methods=['POST'])
-def start_swing_bot():
-    from app.services.swing_bot import swing_bot_instance
-    data = request.get_json(silent=True) or {}
-    res = swing_bot_instance.start(config=data)
-    return jsonify(res)
-
-@api_bp.route('/swing/stop', methods=['POST'])
-def stop_swing_bot():
-    from app.services.swing_bot import swing_bot_instance
-    res = swing_bot_instance.stop()
-    return jsonify(res)
-
-@api_bp.route('/swing/order', methods=['POST'])
-def execute_swing_order():
-    from app.services.swing_bot import SwingPaperTradingEngine
-    data = request.get_json() or {}
-    symbol = data.get("symbol")
-    side = data.get("side", "BUY").upper()
-    quantity = float(data.get("quantity", 0))
-    price = float(data.get("price", 0))
-    strategy = data.get("strategy", "VORTEX")
-    sl = float(data.get("stop_loss", 0))
-    tp = float(data.get("take_profit", 0))
-    confluence = int(data.get("confluence_score", 85))
-
-    if not symbol or quantity <= 0 or price <= 0:
-        return jsonify({"success": False, "message": "Invalid order parameters"}), 400
-
-    res = SwingPaperTradingEngine.execute_order(
-        symbol=symbol, side=side, quantity=quantity, execution_price=price,
-        strategy=strategy, sl=sl, tp=tp, confluence=confluence
-    )
-    return jsonify(res)
-
-@api_bp.route('/swing/positions/exit-all', methods=['POST'])
-def exit_all_swing_positions():
-    from app.services.swing_bot import SwingPaperTradingEngine
-    from app.models.trading import SwingPosition
-    from app.services.market_data import MarketDataService
-
-    positions = SwingPosition.query.filter(SwingPosition.quantity > 0).all()
-    results = []
-    for p in positions:
-        quote = MarketDataService.get_quote(p.symbol)
-        curr_price = quote.get("price", p.average_price) if "error" not in quote else p.average_price
-        res = SwingPaperTradingEngine.execute_order(
-            p.symbol, "SELL", p.quantity, curr_price, strategy=p.strategy
-        )
-        results.append({"symbol": p.symbol, "res": res})
-
-    return jsonify({"success": True, "closed_positions": len(results), "details": results})
-
-@api_bp.route('/swing/gtt-basket', methods=['GET', 'POST'])
-def generate_swing_gtt_basket():
-    """Generates a Zerodha Kite 3-Leg GTT (OCO) order payload for swing positions"""
-    data = request.get_json(silent=True) or {}
-    raw_sym = data.get("symbol", "RELIANCE.NS").replace(".NS", "").replace(".BO", "").strip().upper()
-    sym = {"ICICIPRULI": "ICICILIFE"}.get(raw_sym, raw_sym)
-    qty = int(data.get("quantity", 10))
-    entry_price = float(data.get("price", 2500.0))
-    sl_price = float(data.get("stop_loss", entry_price * 0.965))
-    target_price = float(data.get("take_profit", entry_price * 1.12))
-
-    # Format compliant with Zerodha Kite GTT / Basket Import
-    gtt_basket = [
-        {
-            "tradingsymbol": sym,
-            "exchange": "NSE",
-            "transaction_type": "BUY",
-            "order_type": "LIMIT",
-            "quantity": qty,
-            "price": round(entry_price, 2),
-            "product": "CNC",
-            "validity": "DAY",
-            "tag": "TITAN_SWING_ENTRY"
-        },
-        {
-            "type": "two-leg",
-            "condition": {
-                "exchange": "NSE",
-                "tradingsymbol": sym,
-                "trigger_values": [round(sl_price, 2), round(target_price, 2)],
-                "last_price": round(entry_price, 2)
-            },
-            "orders": [
-                {
-                    "transaction_type": "SELL",
-                    "quantity": qty,
-                    "order_type": "LIMIT",
-                    "product": "CNC",
-                    "price": round(sl_price * 0.998, 2) # Limit slightly below trigger for guaranteed execution
-                },
-                {
-                    "transaction_type": "SELL",
-                    "quantity": qty,
-                    "order_type": "LIMIT",
-                    "product": "CNC",
-                    "price": round(target_price, 2)
-                }
-            ],
-            "tag": "TITAN_SWING_OCO"
-        }
-    ]
-
-    return jsonify({
-        "success": True,
-        "symbol": sym,
-        "basket": gtt_basket,
-        "summary": {
-            "entry": round(entry_price, 2),
-            "stop_loss": round(sl_price, 2),
-            "target": round(target_price, 2),
-            "risk_pct": round(((sl_price - entry_price) / entry_price * 100), 2),
-            "reward_pct": round(((target_price - entry_price) / entry_price * 100), 2)
-        }
     })
 
 # ========================================================

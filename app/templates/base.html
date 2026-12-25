@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="/static/css/theme.css">
     <link rel="stylesheet" href="/static/css/tokens.css">
 </head>
-<body class="{% if request.path == '/bot' %}theme-alpha{% elif request.path == '/bot-after-hours' or request.path == '/after-hours' %}theme-nighthawk{% elif request.path == '/bot-swing' or request.path == '/swing' %}theme-titan{% elif request.path == '/scanner' or request.path == '/stock-scanner' or request.path == '/screener' %}theme-scanner{% elif request.path == '/lab' or request.path == '/backtest' or request.path == '/strategy-lab' %}theme-lab{% else %}theme-terminal{% endif %}">
+<body class="{% if request.path == '/bot' %}theme-alpha{% elif request.path == '/scanner' or request.path == '/stock-scanner' or request.path == '/screener' %}theme-scanner{% elif request.path == '/lab' or request.path == '/backtest' or request.path == '/strategy-lab' %}theme-lab{% else %}theme-terminal{% endif %}">
     <!-- Top Mode Accent Line (Amber = PAPER, Red = LIVE) -->
     <div class="mode-accent-line" id="mode-accent-line"></div>
 
@@ -76,21 +76,7 @@
                         <span class="item-icon"><i data-lucide="zap" style="width: 17px; height: 17px;"></i></span>
                         <div class="item-text">
                             <span class="item-title">Alpha</span>
-                            <span class="item-sub">Intraday auto-cutoff 3 PM</span>
-                        </div>
-                    </a>
-                    <a href="/bot-after-hours" class="sidebar-item {% if request.path == '/bot-after-hours' or request.path == '/after-hours' %}active{% endif %}" title="Nighthawk 24/7">
-                        <span class="item-icon"><i data-lucide="moon" style="width: 17px; height: 17px;"></i></span>
-                        <div class="item-text">
-                            <span class="item-title">Nighthawk</span>
-                            <span class="item-sub">Overnight drift (24/7)</span>
-                        </div>
-                    </a>
-                    <a href="/bot-swing" class="sidebar-item {% if request.path == '/bot-swing' or request.path == '/swing' %}active{% endif %}" title="Titan Swing">
-                        <span class="item-icon"><i data-lucide="shield" style="width: 17px; height: 17px;"></i></span>
-                        <div class="item-text">
-                            <span class="item-title">Titan</span>
-                            <span class="item-sub">Multi-day positional</span>
+                            <span class="item-sub">AI 30-60m Predictor (3 PM)</span>
                         </div>
                     </a>
                 </nav>
@@ -525,18 +511,13 @@
             const btn = document.getElementById('confirm-halt-exec-btn');
             if (btn) btn.disabled = true;
             localStorage.setItem('nifty_bot_active', 'false');
-            localStorage.setItem('ah_bot_active_v1', 'false');
-            localStorage.setItem('titan_swing_is_active', 'false');
             window.dispatchEvent(new CustomEvent('both-bots-stopped'));
             if (typeof setBotActiveState === 'function') {
                 try { setBotActiveState(false, false); } catch (e) {}
             }
             try {
-                await Promise.allSettled([
-                    fetch('/api/bot/stop-all', { method: 'POST', headers: { 'Content-Type': 'application/json' } }),
-                    fetch('/api/swing/stop', { method: 'POST' })
-                ]);
-                showGlobalToast('All trading bots halted.', 'warning');
+                await fetch('/api/bot/stop-all', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+                showGlobalToast('Alpha bot halted.', 'warning');
             } catch (e) {
                 showGlobalToast('Bots halted locally.', 'warning');
             } finally {
@@ -568,21 +549,13 @@
 
         window.triggerCompleteReset = async function(deskOverride) {
             const path = window.location.pathname;
-            const isSwing = path.includes('swing');
-            const isAH = path.includes('after-hours');
-            const desk = deskOverride || (isSwing ? 'titan' : (isAH ? 'nighthawk' : (path === '/' ? 'terminal' : 'alpha')));
+            const desk = deskOverride || (path === '/' ? 'terminal' : 'alpha');
 
             try {
-                localStorage.removeItem('ah_bot_active_v1');
                 localStorage.removeItem('nifty_active_holdings_v3');
                 localStorage.removeItem('nifty_positions_entry_lock_v1');
-                localStorage.removeItem('ah_active_holdings_v1');
-                localStorage.removeItem('ah_positions_entry_lock_v1');
-                localStorage.removeItem('titan_swing_positions_cache');
                 localStorage.removeItem('active_bot_holdings_cache');
-                localStorage.removeItem('after_hours_bot_holdings_cache');
                 localStorage.removeItem('terminal_active_holdings_v1');
-                fetch('/api/after-hours/stop', { method: 'POST' }).catch(() => {});
             } catch (e) {}
 
             try {
