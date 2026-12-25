@@ -12,28 +12,6 @@ def dashboard():
 def bot_page():
     return render_template('bot.html')
 
-@views_bp.route('/cnc-dip')
-def cnc_dip_page():
-    return render_template('cnc_dip.html')
-
-@views_bp.route('/scanner')
-@views_bp.route('/stock-scanner')
-@views_bp.route('/screener')
-def scanner_page():
-    return render_template('scanner.html')
-
-@views_bp.route('/lab')
-@views_bp.route('/backtest')
-@views_bp.route('/strategy-lab')
-def lab_page():
-    try:
-        from app.models.nse_universe import _NSE_STOCKS_DATA
-        import json
-        stocks_json = json.dumps(_NSE_STOCKS_DATA)
-    except Exception:
-        stocks_json = "[]"
-    return render_template('lab.html', nse_stocks_json=stocks_json)
-
 @views_bp.route('/debug-env')
 def debug_env():
     if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):

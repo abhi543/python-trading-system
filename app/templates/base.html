@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="/static/css/theme.css">
     <link rel="stylesheet" href="/static/css/tokens.css">
 </head>
-<body class="{% if request.path == '/bot' %}theme-alpha{% elif request.path == '/scanner' or request.path == '/stock-scanner' or request.path == '/screener' %}theme-scanner{% elif request.path == '/lab' or request.path == '/backtest' or request.path == '/strategy-lab' %}theme-lab{% else %}theme-terminal{% endif %}">
+<body class="{% if request.path == '/bot' %}theme-alpha{% else %}theme-terminal{% endif %}">
     <!-- Top Mode Accent Line (Amber = PAPER, Red = LIVE) -->
     <div class="mode-accent-line" id="mode-accent-line"></div>
 
@@ -61,13 +61,6 @@
                             <span class="item-sub">Charts, orders &amp; positions</span>
                         </div>
                     </a>
-                    <a href="/cnc-dip" class="sidebar-item {% if request.path == '/cnc-dip' %}active{% endif %}" title="CNC Dip Desk">
-                        <span class="item-icon"><i data-lucide="trending-down" style="width: 17px; height: 17px;"></i></span>
-                        <div class="item-text">
-                            <span class="item-title">CNC Dip Desk</span>
-                            <span class="item-sub">-1% Low-Vol &amp; Kite Basket</span>
-                        </div>
-                    </a>
                 </nav>
 
                 <div class="sidebar-section-title">BOTS</div>
@@ -77,24 +70,6 @@
                         <div class="item-text">
                             <span class="item-title">Alpha</span>
                             <span class="item-sub">AI 30-60m Predictor (3 PM)</span>
-                        </div>
-                    </a>
-                </nav>
-
-                <div class="sidebar-section-title">ANALYSE</div>
-                <nav class="sidebar-nav">
-                    <a href="/scanner" class="sidebar-item {% if request.path == '/scanner' or request.path == '/stock-scanner' or request.path == '/screener' %}active{% endif %}" title="Scanner">
-                        <span class="item-icon"><i data-lucide="radar" style="width: 17px; height: 17px;"></i></span>
-                        <div class="item-text">
-                            <span class="item-title">Scanner</span>
-                            <span class="item-sub">50-stock signal radar</span>
-                        </div>
-                    </a>
-                    <a href="/lab" class="sidebar-item {% if request.path == '/lab' or request.path == '/backtest' or request.path == '/strategy-lab' %}active{% endif %}" title="Strategy Lab">
-                        <span class="item-icon"><i data-lucide="flask-conical" style="width: 17px; height: 17px;"></i></span>
-                        <div class="item-text">
-                            <span class="item-title">Strategy Lab</span>
-                            <span class="item-sub">1-Yr fast backtester</span>
                         </div>
                     </a>
                 </nav>
@@ -190,21 +165,9 @@
             <i data-lucide="monitor" style="width: 18px; height: 18px;"></i>
             <span>Terminal</span>
         </a>
-        <a href="/cnc-dip" class="mobile-nav-item {% if request.path == '/cnc-dip' %}active{% endif %}">
-            <i data-lucide="trending-down" style="width: 18px; height: 18px;"></i>
-            <span>Dip Desk</span>
-        </a>
         <a href="/bot" class="mobile-nav-item {% if request.path == '/bot' %}active{% endif %}">
             <i data-lucide="zap" style="width: 18px; height: 18px;"></i>
-            <span>Bots</span>
-        </a>
-        <a href="/scanner" class="mobile-nav-item {% if request.path == '/scanner' or request.path == '/stock-scanner' or request.path == '/screener' %}active{% endif %}">
-            <i data-lucide="radar" style="width: 18px; height: 18px;"></i>
-            <span>Scanner</span>
-        </a>
-        <a href="/lab" class="mobile-nav-item {% if request.path == '/lab' or request.path == '/backtest' or request.path == '/strategy-lab' %}active{% endif %}">
-            <i data-lucide="flask-conical" style="width: 18px; height: 18px;"></i>
-            <span>Lab</span>
+            <span>Alpha AI</span>
         </a>
     </nav>
 
