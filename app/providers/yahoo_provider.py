@@ -62,6 +62,7 @@ def _normalize_symbol(symbol: str) -> tuple[str, str]:
 class YahooFinanceProvider(MarketDataProvider):
     name = 'yahoo_finance'
     BASE_URL = 'https://query1.finance.yahoo.com/v8/finance/chart'
+    FALLBACK_URL = 'https://query2.finance.yahoo.com/v8/finance/chart'
 
     def __init__(
         self,
@@ -78,7 +79,9 @@ class YahooFinanceProvider(MarketDataProvider):
         self.max_requests_per_minute = max(1, max_requests_per_minute)
         self.max_workers = max(1, max_workers)
         self._session = session or requests.Session()
-        self._session.headers.setdefault('User-Agent', 'Mozilla/5.0 (compatible; AlgoTradePro/2.0)')
+        # Note: requests.Session() pre-populates User-Agent with 'python-requests/...',
+        # so direct assignment is required (setdefault would leave it unchanged).
+        self._session.headers['User-Agent'] = 'Mozilla/5.0'
 
         self._lock = threading.Lock()
         self._request_timestamps: list[float] = []

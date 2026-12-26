@@ -174,9 +174,10 @@ class IngestionService:
                 total_received += res['received']
                 total_upserted += res['upserted']
                 total_invalid += int(res['validation'].get('invalid_candles', 0))
-                (succeeded if res['ok'] else failed).append(f"{sym}:{tf}" if not res['ok'] else f"{sym}:{tf}")
-                if not res['ok']:
-                    succeeded.pop()
+                if res['ok']:
+                    succeeded.append(f"{sym}:{tf}")
+                else:
+                    failed.append(f"{sym}:{tf}")
             for idx_sym in target_idxs:
                 res = self._ingest_one(idx_sym, tf, is_index=True, database_uri=database_uri, now_utc=now)
                 total_received += res['received']

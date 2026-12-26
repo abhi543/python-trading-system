@@ -71,10 +71,11 @@ class ParquetArchiveStore:
             os.close(fd)
             try:
                 pq.write_table(table, tmp_path, compression='zstd')
-                # Verify readability and row count before atomic replace
-                check_tbl = pq.read_table(tmp_path)
-                if check_tbl.num_rows != len(df):
-                    raise IOError(f'Parquet verify failed for {dst}: expected {len(df)} rows, got {check_tbl.num_rows}')
+                # Verify readability and row count before atomic replace (explicitly close handle for Windows)
+                with open(tmp_path, 'rb') as vf:
+                    check_rows = pq.read_table(vf).num_rows
+                if check_rows != len(df):
+                    raise IOError(f'Parquet verify failed for {dst}: expected {len(df)} rows, got {check_rows}')
                 os.replace(tmp_path, dst)
                 exported.append({
                     'path': dst,
