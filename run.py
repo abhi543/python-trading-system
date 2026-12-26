@@ -35,7 +35,10 @@ try:
         if isinstance(e, HTTPException):
             return e
         tb = traceback.format_exc()
-        from flask import Response
+        app.logger.error("Unhandled exception:\n%s", tb)
+        from flask import jsonify, Response
+        if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'RAILWAY_ENVIRONMENT', 'PRODUCTION')):
+            return jsonify({"error": "Internal server error"}), 500
         return Response(f"Internal Server Error:\n\n{tb}", status=500, mimetype="text/plain")
 
 except Exception as err:
@@ -51,5 +54,6 @@ except Exception as err:
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
-    print(f"🚀 Trading System running on http://127.0.0.1:{port}")
-    app.run(host='127.0.0.1', port=port, debug=True)
+    debug_mode = os.environ.get('FLASK_DEBUG', '0') == '1'
+    print(f"🚀 Trading System running on http://127.0.0.1:{port} (debug={debug_mode})")
+    app.run(host='127.0.0.1', port=port, debug=debug_mode)

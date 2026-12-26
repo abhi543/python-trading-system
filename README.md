@@ -1,19 +1,25 @@
-# ALGO-TRADE Pro — NSE Algorithmic & Paper Trading Terminal
+# ALGO-TRADE Pro — NSE Algorithmic & Quantitative Trading Platform
 
-A modular Flask-based NSE trading terminal featuring isolated paper-trading desks, multi-strategy signal scanning, self-learning contextual bandit optimization, and a 1-year flash backtester.
+Incremental institutional quant platform built on **Flask + Vercel** (UI), **FastAPI + APScheduler Worker + Railway** (data & health services), and **Neon PostgreSQL + Alembic + Parquet** (persistent storage).
 
-## Trading Desks & Pages
-- **Terminal (`/`)**: Manual NSE trading desk (`₹50,000` isolated wallet, 5x MIS), TradingView Lightweight Charts, live order ticket, and positions/trades table.
-- **ALPHA Intraday (`/bot`)**: Autonomous 5x MIS intraday desk (`₹20,000` wallet) active during NSE market hours (`09:15–15:00 IST`) with `AUTO_ENSEMBLE` weighted by `AlphaLearner`, Survival Mode protections, 3:00 PM EOD auto-square-off, and automated post-3 PM Excel reporting (`AlphaDailySummary`).
-- **NIGHTHAWK 24/7 (`/bot-after-hours`)**: Isolated 24/7 after-hours simulation desk for continuous strategy stress-testing.
-- **TITAN Swing (`/bot-swing`)**: Multi-day CNC swing trading desk (`10` strategies + `CONFLUENCE`, `-3%` drawdown circuit breaker, 2-day green exit).
-- **CNC Dip Desk (`/cnc-dip`)**: Low-volume pullback / MTF 3x dip scanner with Green Bounce Confirmation, 200 SMA, RSI, and NIFTY market-regime guards.
-- **Market Scanner (`/scanner`)**: Multi-threaded NSE stock screener across `NIFTY_50`, `TOP_TURNOVER`, `NIFTY_200`, `VOLUME_SHOCKERS`, and `ALL_NSE`.
-- **Strategy Lab (`/lab`)**: Bar-by-bar historical backtester (`BacktestEngine`) with brokerage/taxes/slippage, trailing SL, and custom CSV upload.
+## Active Pages (Vercel Flask App)
+- **Terminal (`/`)**: Manual NSE paper trading (`₹50,000` isolated wallet), TradingView Lightweight Charts, and live **AI Future Forecast (30m/60m)** card.
+- **Alpha AI (`/bot`)**: Autonomous 5x MIS intraday desk (`09:15–15:00 IST`), off-hours **Run AI Scan (Dry-Run)**, prediction self-learning loop, 5-day profit streak tracker, and Daily Excel Report export.
+- **Health (`/health`)**: Service liveness check.
 
-## Local Setup
+## Phase 2 Data Engineering Architecture
+- **Shared DB & Migrations:** `config.py`, `app/database.py`, `app/models/data_engineering.py`, `migrations/` (`alembic upgrade head`).
+- **Market Data Providers:** `app/providers/` (`MarketDataProvider` ABC + `YahooFinanceProvider`; future `zerodha_kite` / `upstox` stubs).
+- **Validation Engine:** `app/validation/` (`NSECalendar` + `CandleValidator`).
+- **Ingestion & Archives:** `app/ingestion/service.py`, `app/storage/parquet_store.py`, `app/worker/scheduler.py` (`python -m app.worker.scheduler`).
+- **FastAPI Data-Health Service:** `app/fastapi_app.py` (`uvicorn app.fastapi_app:app --host 0.0.0.0 --port 8000`).
+- **Security:** `app/security.py` (PBKDF2 hashed admin & worker API-key auth, rate limiting, sanitized production errors).
+
+## Local Development & Tests
 ```bash
 pip install -r requirements.txt
+pytest tests/ -v
 python run.py
 ```
-The app runs on `http://127.0.0.1:5000` using local `trading.db` (or `/tmp/trading.db` on Vercel serverless).
+
+See [docs/phase-1/](docs/phase-1/) and [docs/phase-2/](docs/phase-2/) for complete architecture, migration, deployment, and test documentation.
