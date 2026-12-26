@@ -1,0 +1,309 @@
+{% extends "base.html" %}
+{% block title %}AI Lab (Practice) | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<style>
+    .ailab-wrap { display: flex; flex-direction: column; gap: 18px; }
+    .ailab-banner {
+        display: flex; align-items: flex-start; gap: 12px;
+        padding: 14px 18px; border-radius: 12px;
+        background: rgba(245, 158, 11, 0.12);
+        border: 1px solid rgba(245, 158, 11, 0.4);
+        color: var(--text);
+    }
+    .ailab-banner strong { color: #f59e0b; }
+    .ailab-kpis {
+        display: grid; gap: 12px;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    }
+    .ailab-kpi {
+        background: var(--surface, var(--bg-card));
+        border: 1px solid var(--border);
+        border-radius: 12px; padding: 14px 16px;
+    }
+    .ailab-kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); font-weight: 600; }
+    .ailab-kpi-value { font-size: 22px; font-weight: 700; font-family: var(--font-mono); margin-top: 4px; color: var(--text); }
+    .ailab-kpi-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .ailab-card {
+        background: var(--surface, var(--bg-card));
+        border: 1px solid var(--border);
+        border-radius: 12px; overflow: hidden;
+    }
+    .ailab-card-head {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border);
+    }
+    .ailab-card-title { font-size: 15px; font-weight: 700; color: var(--text); }
+    .ailab-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .ailab-pill {
+        padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+        border: 1px solid var(--border); background: transparent; color: var(--text-muted); cursor: pointer;
+    }
+    .ailab-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .ailab-search {
+        padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+        background: var(--bg); color: var(--text); font-size: 12px; min-width: 170px;
+    }
+    .ailab-table-wrap { overflow-x: auto; }
+    .ailab-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .ailab-table th {
+        text-align: left; padding: 10px 12px; font-size: 11px; text-transform: uppercase;
+        color: var(--text-muted); border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    .ailab-table td {
+        padding: 10px 12px; border-bottom: 1px solid var(--border);
+        font-family: var(--font-mono); color: var(--text); white-space: nowrap;
+    }
+    .ailab-table tr:last-child td { border-bottom: none; }
+    .ailab-badge {
+        display: inline-block; padding: 2px 8px; border-radius: 999px;
+        font-size: 11px; font-weight: 700; font-family: var(--font-sans, Inter, sans-serif);
+    }
+    .badge-up { background: rgba(16, 185, 129, 0.16); color: #10b981; }
+    .badge-down { background: rgba(239, 68, 68, 0.16); color: #ef4444; }
+    .badge-notrade { background: rgba(148, 163, 184, 0.16); color: var(--text-muted); }
+    .ailab-reason { font-family: var(--font-sans, Inter, sans-serif); font-size: 11.5px; color: var(--text-muted); white-space: normal; max-width: 260px; }
+    .ailab-empty { padding: 30px; text-align: center; color: var(--text-muted); font-size: 13px; }
+</style>
+
+<div class="ailab-wrap">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+        <div>
+            <h1 style="margin:0; font-size:20px; font-weight:800; color:var(--text);">AI Lab — Nifty 50 Practice Tracker</h1>
+            <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">Watch 1-hour, 2-hour, and 3-hour AI guesses and compare them against simple guesses as more days are collected.</div>
+        </div>
+        <button type="button" class="pro-btn" onclick="loadAiLab()">
+            <i data-lucide="refresh-cw" style="width:14px; height:14px;"></i>
+            <span>Refresh</span>
+        </button>
+    </div>
+
+    <div class="ailab-banner">
+        <i data-lucide="flask-conical" style="width:20px; height:20px; color:#f59e0b; flex-shrink:0; margin-top:2px;"></i>
+        <div style="font-size:12.5px; line-height:1.5;">
+            <strong>PRACTICE MODE — NOT FOR REAL MONEY.</strong>
+            This AI currently has only <strong id="banner-days">5</strong> trading days of stock history.
+            Right now simple guesses still beat it on most tests, so almost every stock shows <strong>NO TRADE</strong> on purpose.
+            Use this page to watch how it behaves as it collects <strong>30–90+ days</strong> of data.
+        </div>
+    </div>
+
+    <div class="ailab-kpis">
+        <div class="ailab-kpi">
+            <div class="ailab-kpi-label">Stocks Tracked</div>
+            <div class="ailab-kpi-value" id="kpi-stocks">--</div>
+            <div class="ailab-kpi-sub">NSE Nifty 50 universe</div>
+        </div>
+        <div class="ailab-kpi">
+            <div class="ailab-kpi-label">Days of History</div>
+            <div class="ailab-kpi-value" id="kpi-days">--</div>
+            <div class="ailab-kpi-sub">Goal: 30+ days for first real test</div>
+        </div>
+        <div class="ailab-kpi">
+            <div class="ailab-kpi-label">1h UP / DOWN</div>
+            <div class="ailab-kpi-value" id="kpi-signals">--</div>
+            <div class="ailab-kpi-sub" id="kpi-notrade">NO TRADE: --</div>
+        </div>
+        <div class="ailab-kpi">
+            <div class="ailab-kpi-label">Model Status</div>
+            <div class="ailab-kpi-value" style="color:#f59e0b;">PRACTICE</div>
+            <div class="ailab-kpi-sub" id="kpi-updated">Updated: --</div>
+        </div>
+    </div>
+
+    <div class="ailab-card">
+        <div class="ailab-card-head">
+            <div>
+                <div class="ailab-card-title">Nifty 50 Latest AI Guesses</div>
+                <div style="font-size:11.5px; color:var(--text-muted);">Showing the newest saved snapshot from your database</div>
+            </div>
+            <div class="ailab-filters">
+                <button type="button" class="ailab-pill active" data-filter="ALL" onclick="setAiFilter('ALL')">All</button>
+                <button type="button" class="ailab-pill" data-filter="UP_CANDIDATE" onclick="setAiFilter('UP_CANDIDATE')">UP</button>
+                <button type="button" class="ailab-pill" data-filter="DOWN_CANDIDATE" onclick="setAiFilter('DOWN_CANDIDATE')">DOWN</button>
+                <button type="button" class="ailab-pill" data-filter="NO_TRADE" onclick="setAiFilter('NO_TRADE')">NO TRADE</button>
+                <input type="text" id="ailab-search" class="ailab-search" placeholder="Search stock..." oninput="renderAiStocks()">
+            </div>
+        </div>
+        <div class="ailab-table-wrap">
+            <table class="ailab-table">
+                <thead>
+                    <tr>
+                        <th>Stock</th>
+                        <th>Price</th>
+                        <th>1h Guess</th>
+                        <th>1h Up / Down %</th>
+                        <th>2h Guess</th>
+                        <th>3h Guess</th>
+                        <th>1h Middle Move</th>
+                        <th>1h Low – High Range</th>
+                        <th>Decision</th>
+                        <th>Why</th>
+                    </tr>
+                </thead>
+                <tbody id="ailab-stocks-body">
+                    <tr><td colspan="10" class="ailab-empty">Loading Nifty 50 AI guesses...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="ailab-card">
+        <div class="ailab-card-head">
+            <div>
+                <div class="ailab-card-title">Honesty Scoreboard — AI vs Simple Guesses</div>
+                <div style="font-size:11.5px; color:var(--text-muted);">Tested on unseen newer data (lower error score is better; ~33% is pure random)</div>
+            </div>
+        </div>
+        <div class="ailab-table-wrap">
+            <table class="ailab-table">
+                <thead>
+                    <tr>
+                        <th>Horizon</th>
+                        <th>Method</th>
+                        <th>Test Accuracy</th>
+                        <th>Error Score (Log-Loss)</th>
+                        <th>Signals Taken</th>
+                        <th>Avg Profit After Charges</th>
+                    </tr>
+                </thead>
+                <tbody id="ailab-eval-body">
+                    <tr><td colspan="6" class="ailab-empty">Loading honesty scoreboard...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    let aiLabData = null;
+    let activeAiFilter = 'ALL';
+
+    function dirBadge(dir) {
+        if (dir === 'UP') return '<span class="ailab-badge badge-up">UP</span>';
+        if (dir === 'DOWN') return '<span class="ailab-badge badge-down">DOWN</span>';
+        return '<span class="ailab-badge badge-notrade">FLAT</span>';
+    }
+
+    function decisionBadge(status) {
+        if (status === 'UP_CANDIDATE') return '<span class="ailab-badge badge-up">UP CANDIDATE</span>';
+        if (status === 'DOWN_CANDIDATE') return '<span class="ailab-badge badge-down">DOWN CANDIDATE</span>';
+        return '<span class="ailab-badge badge-notrade">NO TRADE</span>';
+    }
+
+    function fmtPct(v) {
+        const n = Number(v || 0) * 100;
+        return (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+    }
+
+    function setAiFilter(f) {
+        activeAiFilter = f;
+        document.querySelectorAll('.ailab-pill').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.filter === f);
+        });
+        renderAiStocks();
+    }
+
+    function renderAiStocks() {
+        const tbody = document.getElementById('ailab-stocks-body');
+        if (!aiLabData || !aiLabData.stocks || !aiLabData.stocks.length) {
+            tbody.innerHTML = '<tr><td colspan="10" class="ailab-empty">No AI guesses published yet.</td></tr>';
+            return;
+        }
+        const q = (document.getElementById('ailab-search').value || '').trim().toUpperCase();
+        const rows = aiLabData.stocks.filter(s => {
+            const h1 = (s.horizons && s.horizons['1h']) || {};
+            const matchFilter = activeAiFilter === 'ALL' || h1.decision_status === activeAiFilter;
+            const matchSearch = !q || s.display_name.includes(q) || (s.sector || '').toUpperCase().includes(q);
+            return matchFilter && matchSearch;
+        });
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="10" class="ailab-empty">No stocks match this filter.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = rows.map(s => {
+            const h1 = s.horizons['1h'] || {};
+            const h2 = s.horizons['2h'] || {};
+            const h3 = s.horizons['3h'] || {};
+            const upPct = h1.prob_up != null ? (h1.prob_up * 100).toFixed(0) + '%' : '--';
+            const dnPct = h1.prob_down != null ? (h1.prob_down * 100).toFixed(0) + '%' : '--';
+            const range = (h1.q10_price != null && h1.q90_price != null)
+                ? `₹${Number(h1.q10_price).toFixed(1)} – ₹${Number(h1.q90_price).toFixed(1)}`
+                : '--';
+            const reason = h1.no_trade_reason || (h1.decision_status === 'NO_TRADE' ? 'Too uncertain' : 'Passed safety checks (practice only)');
+            return `<tr>
+                <td style="font-weight:700;">${s.display_name}<div style="font-size:10px; color:var(--text-muted); font-family:var(--font-sans,Inter,sans-serif); font-weight:500;">${s.sector || ''}</div></td>
+                <td>₹${Number(s.reference_price || 0).toFixed(2)}</td>
+                <td>${dirBadge(h1.predicted_direction)}</td>
+                <td>${upPct} / ${dnPct}</td>
+                <td>${dirBadge(h2.predicted_direction)}</td>
+                <td>${dirBadge(h3.predicted_direction)}</td>
+                <td>${h1.q50_return != null ? fmtPct(h1.q50_return) : '--'}</td>
+                <td>${range}</td>
+                <td>${decisionBadge(h1.decision_status)}</td>
+                <td class="ailab-reason">${reason}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    function renderAiEvals() {
+        const tbody = document.getElementById('ailab-eval-body');
+        const evals = (aiLabData && aiLabData.evaluations) || [];
+        if (!evals.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="ailab-empty">No evaluation scoreboard saved yet.</td></tr>';
+            return;
+        }
+        const niceName = {
+            baseline_majority: 'Simple: Always Guess Most Common',
+            baseline_class_freq: 'Simple: Historical Average',
+            logistic_regression: 'AI: Logistic Regression',
+            lightgbm_direction: 'AI: LightGBM',
+            random_forest: 'AI: Random Forest'
+        };
+        const out = [];
+        evals.forEach(ev => {
+            const dm = (ev.metrics && ev.metrics.direction_models) || {};
+            Object.entries(dm).forEach(([k, v]) => {
+                const tm = v.test_metrics || {};
+                const ex = v.test_expectancy || {};
+                const netExp = Number(ex.net_expectancy_pct || 0);
+                const expColor = netExp > 0 ? '#10b981' : (netExp < 0 ? '#ef4444' : 'var(--text-muted)');
+                out.push(`<tr>
+                    <td style="font-weight:700;">${ev.horizon}</td>
+                    <td style="font-family:var(--font-sans,Inter,sans-serif);">${niceName[k] || k}</td>
+                    <td>${tm.accuracy != null ? (tm.accuracy * 100).toFixed(1) + '%' : '--'}</td>
+                    <td>${tm.log_loss != null ? Number(tm.log_loss).toFixed(4) : '--'}</td>
+                    <td>${ex.eligible_signals != null ? ex.eligible_signals : 0}</td>
+                    <td style="color:${expColor}; font-weight:700;">${netExp >= 0 ? '+' : ''}${netExp.toFixed(3)}%</td>
+                </tr>`);
+            });
+        });
+        tbody.innerHTML = out.join('');
+    }
+
+    async function loadAiLab() {
+        try {
+            const res = await fetch('/api/ai-lab/overview');
+            const data = await res.json();
+            aiLabData = data;
+            document.getElementById('banner-days').textContent = data.trading_days || 5;
+            document.getElementById('kpi-stocks').textContent = data.total_stocks || 0;
+            document.getElementById('kpi-days').textContent = (data.trading_days || 0) + ' days';
+            const c = data.counts_1h || {};
+            document.getElementById('kpi-signals').textContent = `${c.UP_CANDIDATE || 0} / ${c.DOWN_CANDIDATE || 0}`;
+            document.getElementById('kpi-notrade').textContent = `NO TRADE: ${c.NO_TRADE || 0}`;
+            if (data.last_prediction_utc) {
+                const dt = new Date(data.last_prediction_utc);
+                document.getElementById('kpi-updated').textContent = 'Data: ' + dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' });
+            }
+            renderAiStocks();
+            renderAiEvals();
+            if (window.lucide) lucide.createIcons();
+        } catch (e) {
+            document.getElementById('ailab-stocks-body').innerHTML = '<tr><td colspan="10" class="ailab-empty">Could not load AI Lab right now. Please try again.</td></tr>';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadAiLab);
+</script>
+{% endblock %}

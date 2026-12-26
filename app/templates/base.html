@@ -72,6 +72,13 @@
                             <span class="item-sub">AI 30-60m Predictor (3 PM)</span>
                         </div>
                     </a>
+                    <a href="/ai-lab" class="sidebar-item {% if request.path == '/ai-lab' %}active{% endif %}" title="AI Lab (Practice)">
+                        <span class="item-icon"><i data-lucide="flask-conical" style="width: 17px; height: 17px;"></i></span>
+                        <div class="item-text">
+                            <span class="item-title">AI Lab</span>
+                            <span class="item-sub">Nifty 50 1h/2h/3h (Practice)</span>
+                        </div>
+                    </a>
                 </nav>
 
                 <div class="sidebar-section-title">SYSTEM</div>
@@ -168,6 +175,10 @@
         <a href="/bot" class="mobile-nav-item {% if request.path == '/bot' %}active{% endif %}">
             <i data-lucide="zap" style="width: 18px; height: 18px;"></i>
             <span>Alpha AI</span>
+        </a>
+        <a href="/ai-lab" class="mobile-nav-item {% if request.path == '/ai-lab' %}active{% endif %}">
+            <i data-lucide="flask-conical" style="width: 18px; height: 18px;"></i>
+            <span>AI Lab</span>
         </a>
         <button type="button" class="mobile-nav-item" onclick="openSettingsModal()">
             <i data-lucide="settings" style="width: 18px; height: 18px;"></i>

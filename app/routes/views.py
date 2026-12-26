@@ -12,6 +12,10 @@ def dashboard():
 def bot_page():
     return render_template('bot.html')
 
+@views_bp.route('/ai-lab')
+def ai_lab_page():
+    return render_template('ai_lab.html')
+
 @views_bp.route('/debug-env')
 def debug_env():
     if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):

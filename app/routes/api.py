@@ -1105,6 +1105,123 @@ def bot_ai_scan_dry_run():
     })
 
 
+@api_bp.route('/ai-lab/overview', methods=['GET'])
+def get_ai_lab_overview():
+    """
+    Lightweight read-only endpoint for /ai-lab.
+    Reads published Phase 4 Nifty 50 predictions and honesty metrics directly from Neon PostgreSQL
+    with zero heavy ML dependencies on Vercel serverless.
+    """
+    from sqlalchemy import func
+    from app.models.ml_models import (
+        ModelEvaluationResultRow,
+        ModelPredictionRow,
+        ModelRegistryRow,
+    )
+
+    try:
+        models = ModelRegistryRow.query.order_by(ModelRegistryRow.horizon.asc()).all()
+        evals = ModelEvaluationResultRow.query.order_by(ModelEvaluationResultRow.horizon.asc()).all()
+
+        # Latest timestamp per horizon
+        latest_ts_row = db.session.query(func.max(ModelPredictionRow.timestamp_utc)).scalar()
+        preds_q = ModelPredictionRow.query
+        if latest_ts_row is not None:
+            # Pull latest batch per symbol/horizon (latest timestamp stored for each symbol)
+            preds_q = preds_q.order_by(ModelPredictionRow.timestamp_utc.desc(), ModelPredictionRow.symbol.asc())
+        all_preds = preds_q.limit(600).all()
+
+        # Group by symbol keeping newest prediction per horizon
+        stocks_map = {}
+        counts = {"UP_CANDIDATE": 0, "DOWN_CANDIDATE": 0, "NO_TRADE": 0, "OTHER": 0}
+        trading_days = 0
+        for m in models:
+            p = m.params_json or {}
+            trading_days = max(trading_days, int(p.get("trading_days") or 0))
+
+        for p in all_preds:
+            sym = p.symbol
+            if sym not in stocks_map:
+                stocks_map[sym] = {
+                    "symbol": sym,
+                    "display_name": sym.replace(".NS", ""),
+                    "sector": p.sector,
+                    "reference_price": float(p.reference_price),
+                    "timestamp_utc": p.timestamp_utc.isoformat() if p.timestamp_utc else None,
+                    "horizons": {},
+                }
+            if p.horizon in stocks_map[sym]["horizons"]:
+                continue
+            stocks_map[sym]["horizons"][p.horizon] = {
+                "horizon": p.horizon,
+                "prob_down": round(float(p.prob_down), 4),
+                "prob_neutral": round(float(p.prob_neutral), 4),
+                "prob_up": round(float(p.prob_up), 4),
+                "predicted_direction": p.predicted_direction,
+                "q10_return": round(float(p.q10_return), 6),
+                "q50_return": round(float(p.q50_return), 6),
+                "q90_return": round(float(p.q90_return), 6),
+                "q10_price": float(p.q10_price),
+                "q50_price": float(p.q50_price),
+                "q90_price": float(p.q90_price),
+                "decision_status": p.decision_status,
+                "no_trade_reason": p.no_trade_reason,
+                "model_id": p.model_id,
+                "data_quality_status": p.data_quality_status,
+            }
+            if p.horizon == "1h":
+                key = p.decision_status if p.decision_status in counts else "OTHER"
+                counts[key] += 1
+
+        stocks_list = sorted(stocks_map.values(), key=lambda x: x["display_name"])
+
+        model_cards = []
+        for m in models:
+            model_cards.append({
+                "model_id": m.model_id,
+                "model_name": m.model_name,
+                "algorithm": m.algorithm,
+                "horizon": m.horizon,
+                "dataset_version": m.dataset_version,
+                "status": m.status,
+                "approval_status": m.approval_status,
+                "params": m.params_json or {},
+                "val_metrics": m.val_metrics_json or {},
+                "test_metrics": m.test_metrics_json or {},
+                "calibration": m.calibration_json or {},
+            })
+
+        eval_cards = []
+        for e in evals:
+            eval_cards.append({
+                "model_id": e.model_id,
+                "horizon": e.horizon,
+                "split_name": e.split_name,
+                "metrics": e.metrics_json or {},
+            })
+
+        return jsonify({
+            "success": True,
+            "practice_mode": True,
+            "trading_days": trading_days,
+            "last_prediction_utc": latest_ts_row.isoformat() if latest_ts_row else None,
+            "total_stocks": len(stocks_list),
+            "counts_1h": counts,
+            "stocks": stocks_list,
+            "models": model_cards,
+            "evaluations": eval_cards,
+        })
+    except Exception as e:
+        return jsonify({
+            "success": False,
+            "error": "AI Lab data temporarily unavailable",
+            "detail": str(e)[:200],
+            "stocks": [],
+            "models": [],
+            "evaluations": [],
+        }), 500
+
+
 
 
 
