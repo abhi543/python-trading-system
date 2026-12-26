@@ -19,11 +19,13 @@ def create_app(config_class=Config):
     with app.app_context():
         try:
             from app.models import trading
+            from app.models import data_engineering  # noqa: F401
             db.create_all()
 
-            # Safe SQLite migration helper for new position and trade history tracking columns
-            from sqlalchemy import text
-            try:
+            # Safe SQLite-only migration helper for legacy local databases.
+            # PostgreSQL schema changes are owned strictly by Alembic migrations.
+            if db.engine.dialect.name == 'sqlite':
+                from sqlalchemy import text
                 with db.engine.connect() as conn:
                     for col_def in [
                         "peak_price FLOAT DEFAULT 0.0",
@@ -55,8 +57,12 @@ def create_app(config_class=Config):
                             conn.commit()
                         except Exception:
                             pass
-            except Exception:
-                pass
+
+                    try:
+                        conn.execute(text("ALTER TABLE ai_prediction_logs ADD COLUMN model_identifier VARCHAR(64) DEFAULT 'ridge_intraday_v1'"))
+                        conn.commit()
+                    except Exception:
+                        pass
 
             trading.init_default_data(app.config.get('ALPHA_INITIAL_CASH', 20000.0), app.config.get('INITIAL_CASH', 50000.0))
         except Exception as e:

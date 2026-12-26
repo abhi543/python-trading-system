@@ -235,6 +235,7 @@ class AIPredictionLog(db.Model):
     predicted_return_pct = db.Column(db.Float, nullable=False)
     prob_up = db.Column(db.Float, default=50.0)
     signal = db.Column(db.String(12), default='HOLD')
+    model_identifier = db.Column(db.String(64), nullable=True, default='ridge_intraday_v1', index=True)
     top_drivers = db.Column(db.String(255), default='[]')
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), index=True)
     verify_after = db.Column(db.DateTime, nullable=False, index=True)
