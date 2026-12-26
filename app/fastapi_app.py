@@ -219,3 +219,106 @@ def trigger_backfill(payload: BackfillRequest, caller: str = Depends(require_wor
         timeframes=tuple(payload.timeframes),
     )
     return {'triggered_by': caller, 'result': res}
+
+
+# ==============================================================================
+# PHASE 3: QUANTITATIVE FEATURE RESEARCH APIS (AUTH-PROTECTED)
+# ==============================================================================
+
+@app.get('/api/features/health')
+def features_health(caller: str = Depends(require_worker_or_admin)):
+    from quant.features.config import FEATURE_VERSION, LABEL_VERSION
+    with get_db_session() as session:
+        db_ok = check_database_connection(session)
+    return {
+        'status': 'OK' if db_ok.get('connected') else 'DOWN',
+        'feature_version': FEATURE_VERSION,
+        'label_version': LABEL_VERSION,
+        'database': db_ok,
+        'caller': caller,
+    }
+
+
+@app.get('/api/features/registry')
+def features_registry(group: Optional[str] = None, caller: str = Depends(require_worker_or_admin)):
+    from quant.features.registry import build_default_registry
+    reg = build_default_registry()
+    items = reg.list_all(group=group)
+    return {'count': len(items), 'features': [i.to_dict() for i in items]}
+
+
+@app.get('/api/features/summary')
+def features_summary(caller: str = Depends(require_worker_or_admin)):
+    from app.models.feature_models import TechnicalFeatureRow, VolumeFeatureRow, StatisticalFeatureRow, MarketFeatureRow, TrainingLabelRow
+    with get_db_session() as session:
+        return {
+            'technical_rows': session.query(func.count(TechnicalFeatureRow.id)).scalar() or 0,
+            'volume_rows': session.query(func.count(VolumeFeatureRow.id)).scalar() or 0,
+            'statistical_rows': session.query(func.count(StatisticalFeatureRow.id)).scalar() or 0,
+            'market_rows': session.query(func.count(MarketFeatureRow.id)).scalar() or 0,
+            'training_label_rows': session.query(func.count(TrainingLabelRow.id)).scalar() or 0,
+        }
+
+
+@app.get('/api/features/symbol/{symbol}')
+def features_for_symbol(symbol: str, limit: int = 20, caller: str = Depends(require_worker_or_admin)):
+    from app.models.feature_models import TechnicalFeatureRow
+    sym = symbol.strip().upper()
+    with get_db_session() as session:
+        rows = (
+            session.query(TechnicalFeatureRow)
+            .filter_by(symbol=sym)
+            .order_by(TechnicalFeatureRow.timestamp_utc.desc())
+            .limit(min(max(1, limit), 200))
+            .all()
+        )
+        return {
+            'symbol': sym,
+            'count': len(rows),
+            'rows': [{'timestamp_utc': r.timestamp_utc.isoformat(), 'version': r.feature_version, 'values': r.values_json} for r in rows],
+        }
+
+
+@app.get('/api/features/market-context')
+def features_market_context(limit: int = 20, caller: str = Depends(require_worker_or_admin)):
+    from app.models.feature_models import MarketFeatureRow
+    with get_db_session() as session:
+        rows = session.query(MarketFeatureRow).order_by(MarketFeatureRow.timestamp_utc.desc()).limit(min(max(1, limit), 200)).all()
+        return {'count': len(rows), 'rows': [{'timestamp_utc': r.timestamp_utc.isoformat(), 'values': r.values_json} for r in rows]}
+
+
+@app.get('/api/features/cross-sectional')
+def features_cross_sectional(caller: str = Depends(require_worker_or_admin)):
+    from app.models.feature_models import MarketFeatureRow
+    with get_db_session() as session:
+        latest = session.query(MarketFeatureRow).order_by(MarketFeatureRow.timestamp_utc.desc()).first()
+        return {'timestamp_utc': latest.timestamp_utc.isoformat() if latest else None, 'snapshot': latest.values_json if latest else {}}
+
+
+@app.get('/api/features/dataset-status')
+def features_dataset_status(caller: str = Depends(require_worker_or_admin)):
+    import json as _json
+    ds_root = os.environ.get('DATASET_DIR') or os.path.join('data', 'datasets')
+    snapshots = []
+    if os.path.isdir(ds_root):
+        for entry in sorted(os.listdir(ds_root)):
+            mp = os.path.join(ds_root, entry, 'manifest.json')
+            if os.path.exists(mp):
+                with open(mp, 'r', encoding='utf-8') as f:
+                    snapshots.append(_json.load(f))
+    return {'snapshots_count': len(snapshots), 'snapshots': snapshots}
+
+
+@app.get('/api/features/validation-report')
+def features_validation_report(caller: str = Depends(require_worker_or_admin)):
+    with get_db_session() as session:
+        row = session.query(SystemHealth).filter_by(component='feature_pipeline').first()
+        return {'status': row.status if row else 'NOT_RUN', 'report': row.metadata_json if row else {}}
+
+
+@app.get('/api/features/label-status')
+def features_label_status(caller: str = Depends(require_worker_or_admin)):
+    from app.models.feature_models import TrainingLabelRow
+    with get_db_session() as session:
+        counts = dict(session.query(TrainingLabelRow.horizon, func.count(TrainingLabelRow.id)).group_by(TrainingLabelRow.horizon).all())
+        return {'horizons': counts, 'total_labels': sum(counts.values())}

@@ -9,6 +9,7 @@ from app import db
 # Import all models so SQLAlchemy metadata is complete
 from app.models import trading  # noqa: F401
 from app.models import data_engineering  # noqa: F401
+from app.models import feature_models  # noqa: F401
 
 config = context.config
 
