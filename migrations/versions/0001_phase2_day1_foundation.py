@@ -154,8 +154,10 @@ def downgrade() -> None:
     bind = op.get_bind()
 
     if _column_exists(bind, 'ai_prediction_logs', 'model_identifier'):
+        existing_idxs = {idx['name'] for idx in sa.inspect(bind).get_indexes('ai_prediction_logs')}
         with op.batch_alter_table('ai_prediction_logs') as batch_op:
-            batch_op.drop_index('ix_ai_prediction_logs_model_identifier')
+            if 'ix_ai_prediction_logs_model_identifier' in existing_idxs:
+                batch_op.drop_index('ix_ai_prediction_logs_model_identifier')
             batch_op.drop_column('model_identifier')
 
     for table_name in ('system_health', 'market_indices', 'historical_candles', 'stock_master', 'sector_master'):
