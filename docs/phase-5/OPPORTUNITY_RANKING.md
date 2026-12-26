@@ -1,0 +1,3 @@
+# Opportunity Ranking — Phase 5
+
+[opportunity_ranker.py](file:///c:/python/python_marathon/generalist/apps/complete/Trading/quant/intelligence/opportunity_ranker.py) ranks Nifty 50 stocks using gross vs. **estimated net return after NSE intraday costs** (`IntradayCostConfig`: brokerage, STT, exchange txn, GST, SEBI, stamp duty, slippage), prediction quality, model agreement, and forecast interval width penalty. Separate lists are returned for `bullish_candidates`, `bearish_candidates`, `no_trade`, `lowest_uncertainty`, and `highest_quality`. Q50 is **never** treated as a guaranteed exit price.

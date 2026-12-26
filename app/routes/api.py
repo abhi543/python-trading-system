@@ -1222,6 +1222,64 @@ def get_ai_lab_overview():
         }), 500
 
 
+@api_bp.route('/ai-lab/intelligence', methods=['GET'])
+def get_ai_lab_intelligence():
+    """Lightweight Neon-backed Phase 5 intelligence snapshot for /ai-lab."""
+    from app.models.intelligence_models import (
+        EnsembleEvaluationResultRow,
+        EnsembleRegistryRow,
+        EnsembleWeightRow,
+        MarketRegimeHistoryRow,
+        ModelHealthHistoryRow,
+        OpportunityRankingRow,
+    )
+    try:
+        reg = MarketRegimeHistoryRow.query.order_by(MarketRegimeHistoryRow.timestamp_utc.desc()).first()
+        health = ModelHealthHistoryRow.query.order_by(ModelHealthHistoryRow.checked_at.desc()).limit(3).all()
+        ens_evals = EnsembleEvaluationResultRow.query.order_by(EnsembleEvaluationResultRow.horizon.asc()).all()
+        opps = OpportunityRankingRow.query.filter_by(horizon='1h').order_by(
+            OpportunityRankingRow.timestamp_utc.desc(), OpportunityRankingRow.rank.asc()
+        ).limit(50).all()
+        weights_out = {}
+        for e in EnsembleRegistryRow.query.all():
+            ws = EnsembleWeightRow.query.filter_by(ensemble_id=e.ensemble_id).all()
+            weights_out[e.horizon] = {w.model_name: round(float(w.weight), 4) for w in ws}
+
+        return jsonify({
+            "success": True,
+            "regime": {
+                "regime": reg.regime if reg else "TRANSITION",
+                "confidence": round(float(reg.confidence), 3) if reg else 0.0,
+                "reason": reg.reason if reg else "Waiting for data",
+            },
+            "health": [{"horizon": h.horizon, "status": h.status, "max_psi": round(float(h.max_psi), 4)} for h in health],
+            "weights": weights_out,
+            "comparisons": [{"horizon": e.horizon, "strategy": e.strategy_name, "metrics": e.metrics_json} for e in ens_evals],
+            "rankings_1h": [
+                {
+                    "rank": o.rank,
+                    "symbol": o.symbol,
+                    "display_name": o.symbol.replace('.NS', ''),
+                    "sector": o.sector,
+                    "direction": o.predicted_direction,
+                    "prob_up": round(float(o.prob_up), 4),
+                    "prob_down": round(float(o.prob_down), 4),
+                    "q50_return": round(float(o.q50_return), 6),
+                    "net_return_est_pct": round(float(o.net_return_est_pct), 6),
+                    "estimated_cost_pct": round(float(o.estimated_cost_pct), 6),
+                    "quality_score": round(float(o.quality_score), 1),
+                    "agreement_score": round(float(o.agreement_score), 3),
+                    "disagreement_level": o.disagreement_level,
+                    "decision_status": o.decision_status,
+                    "reason_codes": o.reason_codes_json or [],
+                }
+                for o in opps
+            ],
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)[:200], "rankings_1h": [], "comparisons": []}), 500
+
+
 
 
 

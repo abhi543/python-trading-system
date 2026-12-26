@@ -100,14 +100,74 @@
             <div class="ailab-kpi-sub">Goal: 30+ days for first real test</div>
         </div>
         <div class="ailab-kpi">
+            <div class="ailab-kpi-label">Market Regime</div>
+            <div class="ailab-kpi-value" style="font-size:16px;" id="kpi-regime">--</div>
+            <div class="ailab-kpi-sub" id="kpi-regime-sub">Waiting...</div>
+        </div>
+        <div class="ailab-kpi">
             <div class="ailab-kpi-label">1h UP / DOWN</div>
             <div class="ailab-kpi-value" id="kpi-signals">--</div>
             <div class="ailab-kpi-sub" id="kpi-notrade">NO TRADE: --</div>
         </div>
         <div class="ailab-kpi">
-            <div class="ailab-kpi-label">Model Status</div>
-            <div class="ailab-kpi-value" style="color:#f59e0b;">PRACTICE</div>
+            <div class="ailab-kpi-label">Model Health</div>
+            <div class="ailab-kpi-value" style="font-size:16px; color:#f59e0b;" id="kpi-health">PRACTICE</div>
             <div class="ailab-kpi-sub" id="kpi-updated">Updated: --</div>
+        </div>
+    </div>
+
+    <div class="ailab-card">
+        <div class="ailab-card-head">
+            <div>
+                <div class="ailab-card-title">Phase 5 Intelligence — Cost-Aware Ranking &amp; Ensemble Agreement (1h)</div>
+                <div style="font-size:11.5px; color:var(--text-muted);">Quality Score (0–100) measures reliability evidence, <strong>not</strong> chance of profit.</div>
+            </div>
+        </div>
+        <div class="ailab-table-wrap">
+            <table class="ailab-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Stock</th>
+                        <th>1h Ensemble</th>
+                        <th>Agreement</th>
+                        <th>Quality (0-100)</th>
+                        <th>Est. Move</th>
+                        <th>After Costs</th>
+                        <th>Decision</th>
+                        <th>Reason Codes</th>
+                    </tr>
+                </thead>
+                <tbody id="ailab-intel-body">
+                    <tr><td colspan="9" class="ailab-empty">Loading Phase 5 intelligence...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="ailab-card">
+        <div class="ailab-card-head">
+            <div>
+                <div class="ailab-card-title">Phase 4 vs Phase 5 Comparison (Unseen Test Data)</div>
+                <div style="font-size:11.5px; color:var(--text-muted);">Lower error score (log-loss) is better. We only switch to Phase 5 if it beats Phase 4 honestly.</div>
+            </div>
+        </div>
+        <div class="ailab-table-wrap">
+            <table class="ailab-table">
+                <thead>
+                    <tr>
+                        <th>Horizon</th>
+                        <th>Strategy</th>
+                        <th>Test Accuracy</th>
+                        <th>Error Score (Log-Loss)</th>
+                        <th>Q10-Q90 Coverage</th>
+                        <th>Avg Profit After Charges</th>
+                    </tr>
+                </thead>
+                <tbody id="ailab-comp-body">
+                    <tr><td colspan="6" class="ailab-empty">Loading comparison...</td></tr>
+                </tbody>
+            </table>
         </div>
     </div>
 
@@ -298,9 +358,72 @@
             }
             renderAiStocks();
             renderAiEvals();
+            loadAiIntelligence();
             if (window.lucide) lucide.createIcons();
         } catch (e) {
             document.getElementById('ailab-stocks-body').innerHTML = '<tr><td colspan="10" class="ailab-empty">Could not load AI Lab right now. Please try again.</td></tr>';
+        }
+    }
+
+    async function loadAiIntelligence() {
+        try {
+            const res = await fetch('/api/ai-lab/intelligence');
+            const d = await res.json();
+            if (d.regime) {
+                document.getElementById('kpi-regime').textContent = (d.regime.regime || 'TRANSITION').replace('_', ' ');
+                document.getElementById('kpi-regime-sub').textContent = d.regime.reason || '';
+            }
+            if (d.health && d.health.length) {
+                document.getElementById('kpi-health').textContent = d.health[0].status;
+            }
+            const ib = document.getElementById('ailab-intel-body');
+            if (!d.rankings_1h || !d.rankings_1h.length) {
+                ib.innerHTML = '<tr><td colspan="9" class="ailab-empty">No Phase 5 rankings published yet.</td></tr>';
+            } else {
+                ib.innerHTML = d.rankings_1h.map(r => {
+                    const netPct = Number(r.net_return_est_pct || 0) * 100;
+                    const netCol = netPct > 0 ? '#10b981' : '#ef4444';
+                    const codes = (r.reason_codes || []).join(', ') || 'Passed checks';
+                    return `<tr>
+                        <td>${r.rank}</td>
+                        <td style="font-weight:700;">${r.display_name}</td>
+                        <td>${dirBadge(r.direction)}</td>
+                        <td>${(Number(r.agreement_score || 0) * 100).toFixed(0)}% <span style="color:var(--text-muted);font-size:10px;">(${r.disagreement_level})</span></td>
+                        <td style="font-weight:700;">${Number(r.quality_score || 0).toFixed(1)}</td>
+                        <td>${fmtPct(r.q50_return)}</td>
+                        <td style="color:${netCol}; font-weight:700;">${netPct >= 0 ? '+' : ''}${netPct.toFixed(2)}%</td>
+                        <td>${decisionBadge(r.decision_status)}</td>
+                        <td class="ailab-reason">${codes}</td>
+                    </tr>`;
+                }).join('');
+            }
+            const cb = document.getElementById('ailab-comp-body');
+            if (!d.comparisons || !d.comparisons.length) {
+                cb.innerHTML = '<tr><td colspan="6" class="ailab-empty">No Phase 4 vs Phase 5 comparison yet.</td></tr>';
+            } else {
+                const labelMap = {
+                    phase4_best_single: 'Phase 4 Best Single Model',
+                    simple_ensemble: 'Phase 5 Simple Average Ensemble',
+                    val_weighted_ensemble: 'Phase 5 Validation-Weighted Ensemble'
+                };
+                cb.innerHTML = d.comparisons.map(c => {
+                    const m = c.metrics || {};
+                    const dm = m.direction || {};
+                    const qm = m.quantiles || {};
+                    const ex = m.expectancy || {};
+                    const netE = Number(ex.net_expectancy_pct || 0);
+                    return `<tr>
+                        <td style="font-weight:700;">${c.horizon}</td>
+                        <td style="font-family:var(--font-sans,Inter,sans-serif);">${labelMap[c.strategy] || c.strategy}</td>
+                        <td>${dm.accuracy != null ? (dm.accuracy * 100).toFixed(1) + '%' : '--'}</td>
+                        <td>${dm.log_loss != null ? Number(dm.log_loss).toFixed(4) : '--'}</td>
+                        <td>${qm.q10_q90_coverage != null ? (qm.q10_q90_coverage * 100).toFixed(1) + '%' : '--'}</td>
+                        <td style="color:${netE > 0 ? '#10b981' : (netE < 0 ? '#ef4444' : 'var(--text-muted)')}; font-weight:700;">${netE >= 0 ? '+' : ''}${netE.toFixed(3)}%</td>
+                    </tr>`;
+                }).join('');
+            }
+        } catch (e) {
+            document.getElementById('ailab-intel-body').innerHTML = '<tr><td colspan="9" class="ailab-empty">Phase 5 intelligence temporarily unavailable.</td></tr>';
         }
     }
 

@@ -79,6 +79,7 @@ def run_training_experiment(
             RandomForestDirectionModel(),
         ]
         dir_results: dict[str, Any] = {}
+        all_dir_models: dict[str, tuple[Any, Any]] = {}
         best_dir_name = None
         best_val_ll = float('inf')
         best_bundle = None
@@ -98,6 +99,7 @@ def run_training_experiment(
             exp_test = evaluate_trading_expectancy(y_te_r, p_te, prob_threshold=0.55)
             fi = m.feature_importance(list(X_tr.columns), top_k=12) if hasattr(m, 'feature_importance') else []
 
+            all_dir_models[m.name] = (m, cal)
             dir_results[m.name] = {
                 'algorithm': m.algorithm,
                 'train_time_ms': round((time.monotonic() - mt0) * 1000.0, 1),
@@ -115,6 +117,7 @@ def run_training_experiment(
 
         reg_models = [ZeroReturnBaseline(), RidgeReturnModel(), LightGBMQuantileModel()]
         reg_results: dict[str, Any] = {}
+        all_reg_models: dict[str, Any] = {}
         best_reg_name = None
         best_val_mae = float('inf')
         best_reg = None
@@ -122,6 +125,7 @@ def run_training_experiment(
         for rm in reg_models:
             rt0 = time.monotonic()
             rm.fit(X_tr, y_tr_r)
+            all_reg_models[rm.name] = rm
             q_va = rm.predict_quantiles(X_va)
             q_te = rm.predict_quantiles(X_te)
             vm = evaluate_quantiles(y_va_r, q_va)
@@ -153,6 +157,8 @@ def run_training_experiment(
             'quantile_model': best_reg,
             'direction_model_name': best_dir_name,
             'quantile_model_name': best_reg_name,
+            'all_direction_models': all_dir_models,
+            'all_quantile_models': all_reg_models,
         }, bundle_path)
         checksum = _sha256_file(bundle_path)
 

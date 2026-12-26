@@ -479,3 +479,121 @@ def models_promote_trigger(model_id: str, caller: str = Depends(require_worker_o
         row.status = 'APPROVED'
         row.approval_status = 'APPROVED'
     return {'promoted_by': caller, 'model_id': model_id, 'status': 'APPROVED'}
+
+
+# ==============================================================================
+# PHASE 5: PREDICTION INTELLIGENCE & ADAPTIVE AI APIS (AUTH-PROTECTED)
+# ==============================================================================
+
+@app.get('/api/intelligence/overview')
+def intelligence_overview(caller: str = Depends(require_worker_or_admin)):
+    from app.models.intelligence_models import MarketRegimeHistoryRow, ModelHealthHistoryRow, OpportunityRankingRow
+    with get_db_session() as session:
+        reg = session.query(MarketRegimeHistoryRow).order_by(MarketRegimeHistoryRow.timestamp_utc.desc()).first()
+        hl = session.query(ModelHealthHistoryRow).order_by(ModelHealthHistoryRow.checked_at.desc()).limit(3).all()
+        opps_1h = session.query(OpportunityRankingRow).filter_by(horizon='1h').order_by(OpportunityRankingRow.timestamp_utc.desc()).limit(50).all()
+        return {
+            'regime': {'regime': reg.regime, 'confidence': reg.confidence, 'reason': reg.reason} if reg else {'regime': 'TRANSITION', 'confidence': 0.0},
+            'health': [{'horizon': h.horizon, 'status': h.status, 'max_psi': h.max_psi} for h in hl],
+            'counts_1h': {
+                'bullish': sum(1 for o in opps_1h if o.decision_status == 'UP_CANDIDATE'),
+                'bearish': sum(1 for o in opps_1h if o.decision_status == 'DOWN_CANDIDATE'),
+                'no_trade': sum(1 for o in opps_1h if o.decision_status == 'NO_TRADE'),
+            },
+        }
+
+
+@app.get('/api/intelligence/regime')
+def intelligence_regime(caller: str = Depends(require_worker_or_admin)):
+    from app.models.intelligence_models import MarketRegimeHistoryRow
+    with get_db_session() as session:
+        reg = session.query(MarketRegimeHistoryRow).order_by(MarketRegimeHistoryRow.timestamp_utc.desc()).first()
+        if not reg:
+            return {'regime': 'TRANSITION', 'confidence': 0.0, 'features': {}, 'version': 'regime-rules-v1'}
+        return {'timestamp_utc': reg.timestamp_utc.isoformat(), 'regime': reg.regime, 'confidence': reg.confidence, 'reason': reg.reason, 'features': reg.features_json, 'version': reg.version}
+
+
+@app.get('/api/intelligence/regime/history')
+def intelligence_regime_history(limit: int = 50, caller: str = Depends(require_worker_or_admin)):
+    from app.models.intelligence_models import MarketRegimeHistoryRow
+    with get_db_session() as session:
+        rows = session.query(MarketRegimeHistoryRow).order_by(MarketRegimeHistoryRow.timestamp_utc.desc()).limit(min(max(1, limit), 200)).all()
+        return {'count': len(rows), 'history': [{'timestamp_utc': r.timestamp_utc.isoformat(), 'regime': r.regime, 'confidence': r.confidence} for r in rows]}
+
+
+@app.get('/api/intelligence/ensemble')
+def intelligence_ensemble(caller: str = Depends(require_worker_or_admin)):
+    from app.models.intelligence_models import EnsembleRegistryRow, EnsembleWeightRow
+    with get_db_session() as session:
+        regs = session.query(EnsembleRegistryRow).all()
+        out = []
+        for e in regs:
+            ws = session.query(EnsembleWeightRow).filter_by(ensemble_id=e.ensemble_id).all()
+            out.append({'ensemble_id': e.ensemble_id, 'horizon': e.horizon, 'method': e.method, 'status': e.status, 'weights': {w.model_name: w.weight for w in ws}})
+        return {'count': len(out), 'ensembles': out}
+
+
+@app.get('/api/intelligence/ensemble/performance')
+def intelligence_ensemble_performance(caller: str = Depends(require_worker_or_admin)):
+    from app.models.intelligence_models import EnsembleEvaluationResultRow
+    with get_db_session() as session:
+        rows = session.query(EnsembleEvaluationResultRow).order_by(EnsembleEvaluationResultRow.horizon.asc()).all()
+        return {'count': len(rows), 'results': [{'horizon': r.horizon, 'strategy': r.strategy_name, 'metrics': r.metrics_json} for r in rows]}
+
+
+@app.get('/api/intelligence/quality')
+def intelligence_quality(limit: int = 50, caller: str = Depends(require_worker_or_admin)):
+    from app.models.intelligence_models import PredictionQualityHistoryRow
+    with get_db_session() as session:
+        rows = session.query(PredictionQualityHistoryRow).order_by(PredictionQualityHistoryRow.timestamp_utc.desc()).limit(min(max(1, limit), 200)).all()
+        return {'count': len(rows), 'items': [{'symbol': r.symbol, 'horizon': r.horizon, 'quality_score': r.quality_score, 'band': r.quality_band, 'agreement': r.agreement_score, 'disagreement': r.disagreement_level} for r in rows]}
+
+
+@app.get('/api/intelligence/opportunities')
+def intelligence_opportunities(horizon: str = '1h', limit: int = 50, caller: str = Depends(require_worker_or_admin)):
+    from app.models.intelligence_models import OpportunityRankingRow
+    with get_db_session() as session:
+        rows = session.query(OpportunityRankingRow).filter_by(horizon=horizon).order_by(OpportunityRankingRow.timestamp_utc.desc(), OpportunityRankingRow.rank.asc()).limit(min(max(1, limit), 100)).all()
+        return {'horizon': horizon, 'count': len(rows), 'opportunities': [{'rank': r.rank, 'symbol': r.symbol, 'sector': r.sector, 'direction': r.predicted_direction, 'prob_up': r.prob_up, 'prob_down': r.prob_down, 'q50_return': r.q50_return, 'net_return_est_pct': r.net_return_est_pct, 'quality_score': r.quality_score, 'agreement_score': r.agreement_score, 'decision_status': r.decision_status, 'reason_codes': r.reason_codes_json} for r in rows]}
+
+
+@app.get('/api/intelligence/opportunities/{horizon}')
+def intelligence_opportunities_by_horizon(horizon: str, caller: str = Depends(require_worker_or_admin)):
+    if horizon in ('1h', '2h', '3h'):
+        return intelligence_opportunities(horizon=horizon, caller=caller)
+    from app.models.intelligence_models import OpportunityRankingRow
+    sym = horizon.strip().upper()
+    with get_db_session() as session:
+        rows = session.query(OpportunityRankingRow).filter_by(symbol=sym).order_by(OpportunityRankingRow.timestamp_utc.desc()).limit(9).all()
+        return {'symbol': sym, 'count': len(rows), 'items': [{'horizon': r.horizon, 'rank': r.rank, 'quality_score': r.quality_score, 'decision_status': r.decision_status, 'reason_codes': r.reason_codes_json} for r in rows]}
+
+
+@app.get('/api/intelligence/no-trade')
+def intelligence_no_trade(limit: int = 50, caller: str = Depends(require_worker_or_admin)):
+    from app.models.intelligence_models import OpportunityRankingRow
+    with get_db_session() as session:
+        rows = session.query(OpportunityRankingRow).filter_by(decision_status='NO_TRADE').order_by(OpportunityRankingRow.timestamp_utc.desc()).limit(min(max(1, limit), 200)).all()
+        return {'count': len(rows), 'items': [{'symbol': r.symbol, 'horizon': r.horizon, 'reason_codes': r.reason_codes_json} for r in rows]}
+
+
+@app.get('/api/intelligence/model-health')
+def intelligence_model_health(caller: str = Depends(require_worker_or_admin)):
+    from app.models.intelligence_models import ModelHealthHistoryRow
+    with get_db_session() as session:
+        rows = session.query(ModelHealthHistoryRow).order_by(ModelHealthHistoryRow.checked_at.desc()).limit(15).all()
+        return {'count': len(rows), 'history': [{'horizon': r.horizon, 'status': r.status, 'max_psi': r.max_psi, 'sample_count': r.sample_count, 'details': r.details_json} for r in rows]}
+
+
+@app.get('/api/intelligence/model-drift')
+def intelligence_model_drift(caller: str = Depends(require_worker_or_admin)):
+    return intelligence_model_health(caller=caller)
+
+
+@app.get('/api/intelligence/prediction-accountability')
+def intelligence_accountability(caller: str = Depends(require_worker_or_admin)):
+    return predictions_performance(caller=caller)
+
+
+@app.get('/api/intelligence/performance-comparison')
+def intelligence_perf_comparison(caller: str = Depends(require_worker_or_admin)):
+    return intelligence_ensemble_performance(caller=caller)
