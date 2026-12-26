@@ -6,10 +6,18 @@ from sqlalchemy import engine_from_config, pool
 
 from config import get_database_uri
 from app import db
+
+# Load local .env if present (never prints values) so standalone alembic uses Neon when configured
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), '.env'), override=False)
+except Exception:
+    pass
 # Import all models so SQLAlchemy metadata is complete
 from app.models import trading  # noqa: F401
 from app.models import data_engineering  # noqa: F401
 from app.models import feature_models  # noqa: F401
+from app.models import ml_models  # noqa: F401
 
 config = context.config
 

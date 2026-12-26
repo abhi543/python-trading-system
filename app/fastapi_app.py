@@ -322,3 +322,160 @@ def features_label_status(caller: str = Depends(require_worker_or_admin)):
     with get_db_session() as session:
         counts = dict(session.query(TrainingLabelRow.horizon, func.count(TrainingLabelRow.id)).group_by(TrainingLabelRow.horizon).all())
         return {'horizons': counts, 'total_labels': sum(counts.values())}
+
+
+# ==============================================================================
+# PHASE 4: AI MODEL & PREDICTION ENDPOINTS (AUTH-PROTECTED)
+# ==============================================================================
+
+@app.get('/api/models/health')
+def models_health(caller: str = Depends(require_worker_or_admin)):
+    art_dir = os.environ.get('MODEL_ARTIFACT_DIR', os.path.join('data', 'models'))
+    artifacts = sorted(f for f in os.listdir(art_dir) if f.endswith('.joblib')) if os.path.isdir(art_dir) else []
+    return {'status': 'OK' if artifacts else 'NO_ARTIFACTS', 'artifacts_count': len(artifacts), 'artifacts': artifacts}
+
+
+@app.get('/api/models/registry')
+def models_registry(caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import ModelRegistryRow
+    with get_db_session() as session:
+        rows = session.query(ModelRegistryRow).order_by(ModelRegistryRow.created_at.desc()).all()
+        return {
+            'count': len(rows),
+            'models': [
+                {
+                    'model_id': r.model_id, 'name': r.model_name, 'algorithm': r.algorithm,
+                    'horizon': r.horizon, 'status': r.status, 'approval_status': r.approval_status,
+                    'dataset_version': r.dataset_version, 'feature_version': r.feature_version,
+                    'val_metrics': r.val_metrics_json, 'test_metrics': r.test_metrics_json,
+                }
+                for r in rows
+            ],
+        }
+
+
+@app.get('/api/models/versions')
+def models_versions(caller: str = Depends(require_worker_or_admin)):
+    return models_registry(caller=caller)
+
+
+@app.get('/api/models/performance')
+def models_performance(dataset_version: str = 'nifty50_v1', caller: str = Depends(require_worker_or_admin)):
+    import json as _json
+    path = os.path.join(os.environ.get('MODEL_ARTIFACT_DIR', os.path.join('data', 'models')), f'evaluation_{dataset_version}.json')
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail='Evaluation report not found')
+    with open(path, 'r', encoding='utf-8') as f:
+        return _json.load(f)
+
+
+@app.get('/api/models/training-runs')
+def models_training_runs(caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import ModelTrainingRunRow
+    with get_db_session() as session:
+        rows = session.query(ModelTrainingRunRow).order_by(ModelTrainingRunRow.started_at.desc()).limit(50).all()
+        return {'count': len(rows), 'runs': [{'run_id': r.run_id, 'horizon': r.horizon, 'status': r.status, 'duration_ms': r.duration_ms} for r in rows]}
+
+
+@app.get('/api/predictions/latest')
+def predictions_latest(horizon: Optional[str] = None, limit: int = 100, caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import ModelPredictionRow
+    with get_db_session() as session:
+        q = session.query(ModelPredictionRow)
+        if horizon:
+            q = q.filter_by(horizon=horizon)
+        rows = q.order_by(ModelPredictionRow.timestamp_utc.desc()).limit(min(max(1, limit), 300)).all()
+        return {
+            'count': len(rows),
+            'predictions': [
+                {
+                    'symbol': r.symbol, 'sector': r.sector, 'horizon': r.horizon,
+                    'timestamp_utc': r.timestamp_utc.isoformat(),
+                    'reference_price': float(r.reference_price),
+                    'prob_down': r.prob_down, 'prob_neutral': r.prob_neutral, 'prob_up': r.prob_up,
+                    'predicted_direction': r.predicted_direction,
+                    'q10_return': r.q10_return, 'q50_return': r.q50_return, 'q90_return': r.q90_return,
+                    'q10_price': float(r.q10_price), 'q50_price': float(r.q50_price), 'q90_price': float(r.q90_price),
+                    'decision_status': r.decision_status, 'no_trade_reason': r.no_trade_reason,
+                    'model_id': r.model_id, 'model_version': r.model_version,
+                }
+                for r in rows
+            ],
+        }
+
+
+@app.get('/api/predictions/{symbol}')
+def predictions_for_symbol(symbol: str, caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import ModelPredictionRow
+    sym = symbol.strip().upper()
+    with get_db_session() as session:
+        rows = session.query(ModelPredictionRow).filter_by(symbol=sym).order_by(ModelPredictionRow.timestamp_utc.desc()).limit(9).all()
+        return {'symbol': sym, 'count': len(rows), 'predictions': [{'horizon': r.horizon, 'direction': r.predicted_direction, 'prob_up': r.prob_up, 'prob_neutral': r.prob_neutral, 'prob_down': r.prob_down, 'q10_price': float(r.q10_price), 'q50_price': float(r.q50_price), 'q90_price': float(r.q90_price), 'decision': r.decision_status, 'reason': r.no_trade_reason} for r in rows]}
+
+
+@app.get('/api/predictions/{symbol}/history')
+def predictions_symbol_history(symbol: str, limit: int = 50, caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import ModelPredictionRow
+    sym = symbol.strip().upper()
+    with get_db_session() as session:
+        rows = session.query(ModelPredictionRow).filter_by(symbol=sym).order_by(ModelPredictionRow.timestamp_utc.desc()).limit(min(max(1, limit), 200)).all()
+        return {'symbol': sym, 'count': len(rows), 'history': [{'timestamp_utc': r.timestamp_utc.isoformat(), 'horizon': r.horizon, 'direction': r.predicted_direction, 'decision': r.decision_status, 'q50_return': r.q50_return} for r in rows]}
+
+
+@app.get('/api/predictions/market-overview')
+def predictions_market_overview(horizon: str = '1h', caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import ModelPredictionRow
+    with get_db_session() as session:
+        rows = session.query(ModelPredictionRow).filter_by(horizon=horizon).order_by(ModelPredictionRow.timestamp_utc.desc()).limit(50).all()
+        up = sum(1 for r in rows if r.decision_status == 'UP_CANDIDATE')
+        dn = sum(1 for r in rows if r.decision_status == 'DOWN_CANDIDATE')
+        nt = sum(1 for r in rows if r.decision_status == 'NO_TRADE')
+        return {'horizon': horizon, 'evaluated': len(rows), 'up_candidates': up, 'down_candidates': dn, 'no_trade': nt}
+
+
+@app.get('/api/predictions/no-trade')
+def predictions_no_trade(limit: int = 50, caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import ModelPredictionRow
+    with get_db_session() as session:
+        rows = session.query(ModelPredictionRow).filter_by(decision_status='NO_TRADE').order_by(ModelPredictionRow.timestamp_utc.desc()).limit(min(max(1, limit), 200)).all()
+        return {'count': len(rows), 'items': [{'symbol': r.symbol, 'horizon': r.horizon, 'reason': r.no_trade_reason} for r in rows]}
+
+
+@app.get('/api/predictions/performance')
+def predictions_performance(caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import PredictionOutcomeRow
+    with get_db_session() as session:
+        rows = session.query(PredictionOutcomeRow).all()
+        n = len(rows)
+        if n == 0:
+            return {'verified_count': 0, 'direction_accuracy': 0.0, 'q10_q90_coverage': 0.0}
+        return {
+            'verified_count': n,
+            'direction_accuracy': round(sum(1 for r in rows if r.direction_correct) / n, 4),
+            'q10_q90_coverage': round(sum(1 for r in rows if r.in_q10_q90_band) / n, 4),
+            'mean_abs_error': round(sum(float(r.abs_error) for r in rows) / n, 6),
+        }
+
+
+@app.post('/api/models/train')
+def models_train_trigger(caller: str = Depends(require_worker_or_admin)):
+    from quant.models.train import run_training_experiment
+    res = run_training_experiment()
+    return {'triggered_by': caller, 'status': 'COMPLETED', 'total_duration_s': res['total_duration_s'], 'report_path': res['report_path']}
+
+
+@app.post('/api/models/validate')
+def models_validate_trigger(caller: str = Depends(require_worker_or_admin)):
+    return models_performance(caller=caller)
+
+
+@app.post('/api/models/promote')
+def models_promote_trigger(model_id: str, caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import ModelRegistryRow
+    with get_db_session() as session:
+        row = session.query(ModelRegistryRow).filter_by(model_id=model_id).first()
+        if not row:
+            raise HTTPException(status_code=404, detail='Model not found')
+        row.status = 'APPROVED'
+        row.approval_status = 'APPROVED'
+    return {'promoted_by': caller, 'model_id': model_id, 'status': 'APPROVED'}
