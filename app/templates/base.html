@@ -81,8 +81,11 @@
                     </a>
                 </nav>
 
-                <div class="sidebar-section-title">RESEARCH</div>
-                <nav class="sidebar-nav">
+                <button type="button" class="sidebar-section-title sidebar-group-toggle" id="research-group-toggle" onclick="toggleResearchGroup()" aria-expanded="true" aria-controls="research-nav-group" style="width:100%; background:transparent; border:none; display:flex; align-items:center; justify-content:space-between; cursor:pointer; padding-right:14px;">
+                    <span>RESEARCH</span>
+                    <i data-lucide="chevron-down" id="research-group-chevron" style="width:14px; height:14px; transition:transform 0.2s ease;"></i>
+                </button>
+                <nav class="sidebar-nav" id="research-nav-group">
                     <a href="/market" class="sidebar-item {% if request.path == '/market' %}active{% endif %}" title="Market Intelligence">
                         <span class="item-icon"><i data-lucide="globe" style="width: 17px; height: 17px;"></i></span>
                         <div class="item-text">
@@ -629,11 +632,37 @@
             }
         });
 
+        function toggleResearchGroup(forceOpen) {
+            const group = document.getElementById('research-nav-group');
+            const chevron = document.getElementById('research-group-chevron');
+            const btn = document.getElementById('research-group-toggle');
+            if (!group) return;
+            const currentlyCollapsed = group.style.display === 'none';
+            const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : currentlyCollapsed;
+            group.style.display = shouldOpen ? '' : 'none';
+            if (chevron) chevron.style.transform = shouldOpen ? 'rotate(0deg)' : 'rotate(-90deg)';
+            if (btn) btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+            localStorage.setItem('sidebar_research_collapsed', shouldOpen ? '0' : '1');
+        }
+
+        function initResearchGroup() {
+            const researchPaths = ['/market', '/risk', '/data-health', '/adaptive', '/signals', '/execution', '/strategy'];
+            const isResearchPage = researchPaths.includes(window.location.pathname);
+            const savedCollapsed = localStorage.getItem('sidebar_research_collapsed') === '1';
+            // Keep open if user is currently on a Research page; otherwise respect saved state
+            if (isResearchPage) {
+                toggleResearchGroup(true);
+            } else if (savedCollapsed) {
+                toggleResearchGroup(false);
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             if (localStorage.getItem('sidebar_collapsed') === '1') {
                 const sb = document.getElementById('app-sidebar');
                 if (sb) sb.classList.add('collapsed');
             }
+            initResearchGroup();
             setTradingMode(localStorage.getItem('trading_mode') || 'paper');
             syncThemeUI();
             updateMarketStatusChip();
