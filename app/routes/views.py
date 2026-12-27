@@ -16,6 +16,18 @@ def bot_page():
 def ai_lab_page():
     return render_template('ai_lab.html')
 
+@views_bp.route('/market')
+def market_page():
+    return render_template('market.html')
+
+@views_bp.route('/risk')
+def risk_page():
+    return render_template('risk.html')
+
+@views_bp.route('/data-health')
+def data_health_page():
+    return render_template('data_health.html')
+
 @views_bp.route('/debug-env')
 def debug_env():
     if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):

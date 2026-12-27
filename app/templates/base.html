@@ -81,6 +81,31 @@
                     </a>
                 </nav>
 
+                <div class="sidebar-section-title">RESEARCH</div>
+                <nav class="sidebar-nav">
+                    <a href="/market" class="sidebar-item {% if request.path == '/market' %}active{% endif %}" title="Market Intelligence">
+                        <span class="item-icon"><i data-lucide="globe" style="width: 17px; height: 17px;"></i></span>
+                        <div class="item-text">
+                            <span class="item-title">Market</span>
+                            <span class="item-sub">Indices, breadth &amp; sectors</span>
+                        </div>
+                    </a>
+                    <a href="/risk" class="sidebar-item {% if request.path == '/risk' %}active{% endif %}" title="Risk Calculator">
+                        <span class="item-icon"><i data-lucide="shield-alert" style="width: 17px; height: 17px;"></i></span>
+                        <div class="item-text">
+                            <span class="item-title">Risk</span>
+                            <span class="item-sub">Position loss &amp; NSE charges</span>
+                        </div>
+                    </a>
+                    <a href="/data-health" class="sidebar-item {% if request.path == '/data-health' %}active{% endif %}" title="Data Health">
+                        <span class="item-icon"><i data-lucide="activity" style="width: 17px; height: 17px;"></i></span>
+                        <div class="item-text">
+                            <span class="item-title">Data Health</span>
+                            <span class="item-sub">Neon, feed &amp; model status</span>
+                        </div>
+                    </a>
+                </nav>
+
                 <div class="sidebar-section-title">SYSTEM</div>
                 <nav class="sidebar-nav">
                     <button type="button" class="sidebar-item" onclick="openSettingsModal()" title="Settings">

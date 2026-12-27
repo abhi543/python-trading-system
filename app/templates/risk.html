@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Risk Analysis | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<style>
+    .risk-wrap { display:flex; flex-direction:column; gap:18px; }
+    .risk-grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); }
+    .risk-card { background:var(--surface, var(--bg-card)); border:1px solid var(--border); border-radius:12px; padding:18px; }
+    .risk-field { display:flex; flex-direction:column; gap:4px; margin-bottom:12px; }
+    .risk-field label { font-size:12px; font-weight:600; color:var(--text-muted); }
+    .risk-res-grid { display:grid; gap:10px; grid-template-columns:repeat(2, 1fr); }
+    .risk-kpi { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+    .risk-kpi-l { font-size:10.5px; text-transform:uppercase; color:var(--text-muted); font-weight:600; }
+    .risk-kpi-v { font-size:17px; font-weight:700; font-family:var(--font-mono); margin-top:2px; color:var(--text); }
+    .risk-warn { padding:8px 12px; border-radius:8px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); font-size:12px; margin-top:8px; color:var(--text); }
+</style>
+
+<div class="risk-wrap">
+    <div>
+        <h1 style="margin:0; font-size:20px; font-weight:800; color:var(--text);">Risk Analysis &amp; Position Calculator</h1>
+        <div style="font-size:12.5px; color:var(--text-muted);">Check exact hypothetical loss, reward, and Zerodha/NSE intraday charges before entering any paper trade.</div>
+    </div>
+
+    <div class="risk-grid">
+        <div class="risk-card">
+            <div style="font-weight:700; font-size:15px; margin-bottom:12px;">Hypothetical Trade Inputs</div>
+            <div class="risk-field"><label>Available Capital (₹)</label><input id="rk-cap" class="pro-input" type="number" value="20000" step="500"></div>
+            <div class="risk-field"><label>Entry Price (₹)</label><input id="rk-entry" class="pro-input" type="number" value="1000" step="1"></div>
+            <div class="risk-field"><label>Quantity (shares)</label><input id="rk-qty" class="pro-input" type="number" value="5" step="1"></div>
+            <div class="risk-field"><label>Stop-Loss Price (₹)</label><input id="rk-sl" class="pro-input" type="number" value="990" step="1"></div>
+            <div class="risk-field"><label>Target Price (₹)</label><input id="rk-tp" class="pro-input" type="number" value="1020" step="1"></div>
+            <button type="button" class="pro-btn" style="width:100%; justify-content:center;" onclick="calcRisk()">Calculate Risk &amp; Charges</button>
+        </div>
+
+        <div class="risk-card">
+            <div style="font-weight:700; font-size:15px; margin-bottom:12px;">Transparent Breakdown (After NSE Costs)</div>
+            <div class="risk-res-grid">
+                <div class="risk-kpi"><div class="risk-kpi-l">Position Value</div><div class="risk-kpi-v" id="rr-val">--</div></div>
+                <div class="risk-kpi"><div class="risk-kpi-l">Capital Used</div><div class="risk-kpi-v" id="rr-alloc">--</div></div>
+                <div class="risk-kpi"><div class="risk-kpi-l">Est. NSE Charges</div><div class="risk-kpi-v" id="rr-cost">--</div></div>
+                <div class="risk-kpi"><div class="risk-kpi-l">Net Risk / Reward</div><div class="risk-kpi-v" id="rr-ratio">--</div></div>
+                <div class="risk-kpi"><div class="risk-kpi-l">Max Net Loss</div><div class="risk-kpi-v" style="color:#ef4444;" id="rr-loss">--</div></div>
+                <div class="risk-kpi"><div class="risk-kpi-l">Est. Net Gain</div><div class="risk-kpi-v" style="color:#10b981;" id="rr-gain">--</div></div>
+                <div class="risk-kpi"><div class="risk-kpi-l">Loss % of Capital</div><div class="risk-kpi-v" id="rr-rpct">--</div></div>
+                <div class="risk-kpi"><div class="risk-kpi-l">Side</div><div class="risk-kpi-v" id="rr-side">--</div></div>
+            </div>
+            <div id="rr-warnings" style="margin-top:10px;"></div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:12px;">
+                Hypothetical calculator only. Includes estimated brokerage, STT, exchange fees, SEBI fee, stamp duty, GST &amp; slippage (~0.1467% round-trip). Risk can never be eliminated.
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function calcRisk() {
+    const payload = {
+        capital: Number(document.getElementById('rk-cap').value),
+        entry_price: Number(document.getElementById('rk-entry').value),
+        quantity: Number(document.getElementById('rk-qty').value),
+        stop_loss: Number(document.getElementById('rk-sl').value),
+        target_price: Number(document.getElementById('rk-tp').value)
+    };
+    try {
+        const res = await fetch('/api/platform/risk-calc', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        if (!d.success) {
+            document.getElementById('rr-warnings').innerHTML = `<div class="risk-warn">${d.error || 'Invalid inputs'}</div>`;
+            return;
+        }
+        document.getElementById('rr-val').textContent = '₹' + Number(d.position_value).toLocaleString('en-IN');
+        document.getElementById('rr-alloc').textContent = d.capital_allocation_pct + '%';
+        document.getElementById('rr-cost').textContent = '₹' + d.estimated_costs.toFixed(2);
+        document.getElementById('rr-ratio').textContent = d.risk_reward_ratio.toFixed(2) + ' : 1';
+        document.getElementById('rr-loss').textContent = '-₹' + d.net_risk.toFixed(2);
+        document.getElementById('rr-gain').textContent = (d.net_reward >= 0 ? '+₹' : '-₹') + Math.abs(d.net_reward).toFixed(2);
+        document.getElementById('rr-rpct').textContent = d.risk_pct_of_capital + '%';
+        document.getElementById('rr-side').textContent = d.side;
+
+        const wBox = document.getElementById('rr-warnings');
+        wBox.innerHTML = (d.warnings || []).map(w => `<div class="risk-warn">⚠ ${w}</div>`).join('');
+    } catch (e) {
+        document.getElementById('rr-warnings').innerHTML = '<div class="risk-warn">Calculator error. Please try again.</div>';
+    }
+}
+document.addEventListener('DOMContentLoaded', calcRisk);
+</script>
+{% endblock %}

@@ -1309,6 +1309,152 @@ def get_ai_lab_accountability():
         return jsonify({"success": False, "error": str(e)[:200]}), 500
 
 
+# ==============================================================================
+# PHASE 7: UNIFIED PLATFORM APIS (LIGHTWEIGHT NEON READS + RISK MATH)
+# ==============================================================================
+
+@api_bp.route('/platform/market', methods=['GET'])
+def get_platform_market():
+    """Real Neon-backed market overview: indices, regime, breadth & sector stats."""
+    from app.models.data_engineering import MarketIndex, StockMaster, SectorMaster
+    from app.models.intelligence_models import MarketRegimeHistoryRow, OpportunityRankingRow
+    try:
+        reg = MarketRegimeHistoryRow.query.order_by(MarketRegimeHistoryRow.timestamp_utc.desc()).first()
+        # Latest candle per index symbol (prefer 5m, fallback 1d)
+        idx_syms = [r[0] for r in db.session.query(MarketIndex.symbol).distinct().all()]
+        indices = []
+        for sym in sorted(idx_syms):
+            latest = (
+                MarketIndex.query.filter_by(symbol=sym)
+                .order_by(MarketIndex.timestamp_utc.desc())
+                .limit(2).all()
+            )
+            if not latest:
+                continue
+            cur = float(latest[0].close)
+            prev = float(latest[1].close) if len(latest) > 1 else cur
+            chg_pct = ((cur - prev) / prev * 100.0) if prev > 0 else 0.0
+            indices.append({
+                "symbol": sym,
+                "price": round(cur, 2),
+                "change_pct": round(chg_pct, 2),
+                "timeframe": latest[0].timeframe,
+                "timestamp_utc": latest[0].timestamp_utc.isoformat() if latest[0].timestamp_utc else None,
+            })
+
+        # Sector & breadth summary from latest Phase 5 opportunity rankings (1h)
+        opps = OpportunityRankingRow.query.filter_by(horizon='1h').order_by(
+            OpportunityRankingRow.timestamp_utc.desc()
+        ).limit(50).all()
+        sectors = {}
+        bull_dir = bear_dir = flat_dir = 0
+        for o in opps:
+            sec = o.sector or "Other"
+            sectors.setdefault(sec, {"sector": sec, "count": 0, "avg_q50": 0.0, "avg_quality": 0.0})
+            sectors[sec]["count"] += 1
+            sectors[sec]["avg_q50"] += float(o.q50_return)
+            sectors[sec]["avg_quality"] += float(o.quality_score)
+            if o.predicted_direction == "UP":
+                bull_dir += 1
+            elif o.predicted_direction == "DOWN":
+                bear_dir += 1
+            else:
+                flat_dir += 1
+        sector_list = []
+        for s in sectors.values():
+            c = max(s["count"], 1)
+            sector_list.append({
+                "sector": s["sector"],
+                "stocks": s["count"],
+                "avg_q50_pct": round((s["avg_q50"] / c) * 100.0, 3),
+                "avg_quality": round(s["avg_quality"] / c, 1),
+            })
+        sector_list.sort(key=lambda x: x["avg_q50_pct"], reverse=True)
+
+        return jsonify({
+            "success": True,
+            "regime": {
+                "regime": reg.regime if reg else "TRANSITION",
+                "confidence": round(float(reg.confidence), 3) if reg else 0.0,
+                "reason": reg.reason if reg else "Insufficient data",
+                "timestamp_utc": reg.timestamp_utc.isoformat() if reg and reg.timestamp_utc else None,
+            },
+            "indices": indices,
+            "sectors": sector_list,
+            "breadth_1h_forecast": {"up": bull_dir, "down": bear_dir, "flat": flat_dir, "total": len(opps)},
+            "fundamentals_status": "NOT_CONNECTED",
+            "universe_count": StockMaster.query.count(),
+            "sector_master_count": SectorMaster.query.count(),
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)[:200], "indices": [], "sectors": []}), 500
+
+
+@api_bp.route('/platform/risk-calc', methods=['POST'])
+def post_platform_risk_calc():
+    """Transparent position-risk calculator using realistic NSE intraday cost assumptions."""
+    from quant.risk.position_risk import calculate_position_risk
+    body = request.get_json(silent=True) or {}
+    try:
+        res = calculate_position_risk(
+            entry_price=float(body.get("entry_price", 0)),
+            quantity=int(body.get("quantity", 0)),
+            stop_loss=float(body.get("stop_loss", 0)),
+            target_price=float(body.get("target_price", 0)),
+            capital=float(body.get("capital", 0)),
+        )
+        return jsonify({"success": True, **res})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 400
+
+
+@api_bp.route('/platform/data-health', methods=['GET'])
+def get_platform_data_health():
+    """Real Neon-backed operational health across candles, indices, models, outcomes & alerts."""
+    from sqlalchemy import func
+    from app.models.data_engineering import HistoricalCandle, MarketIndex, StockMaster
+    from app.models.ml_models import ModelPredictionRow, PredictionOutcomeRow, ModelRegistryRow
+    from app.models.intelligence_models import ModelHealthHistoryRow
+    from app.models.accountability_models import ModelDriftEventRow, RetrainingRequestRow
+    try:
+        candle_cnt = db.session.query(func.count(HistoricalCandle.id)).scalar() or 0
+        idx_cnt = db.session.query(func.count(MarketIndex.id)).scalar() or 0
+        latest_candle = db.session.query(func.max(HistoricalCandle.timestamp_utc)).scalar()
+        sym_cnt = db.session.query(func.count(func.distinct(HistoricalCandle.symbol))).scalar() or 0
+        pred_cnt = db.session.query(func.count(ModelPredictionRow.id)).scalar() or 0
+        out_cnt = db.session.query(func.count(PredictionOutcomeRow.prediction_id)).scalar() or 0
+        model_cnt = db.session.query(func.count(ModelRegistryRow.model_id)).scalar() or 0
+        drift_cnt = db.session.query(func.count(ModelDriftEventRow.id)).scalar() or 0
+        retrain_cnt = db.session.query(func.count(RetrainingRequestRow.id)).scalar() or 0
+        hl = ModelHealthHistoryRow.query.order_by(ModelHealthHistoryRow.checked_at.desc()).limit(3).all()
+
+        return jsonify({
+            "success": True,
+            "database": "CONNECTED",
+            "provider": "Yahoo Finance (Delayed)",
+            "worker_mode": "Local Windows Worker (start_market_worker.bat)",
+            "historical_candles": int(candle_cnt),
+            "market_indices_rows": int(idx_cnt),
+            "symbols_with_data": int(sym_cnt),
+            "universe_target": int(StockMaster.query.count()),
+            "latest_candle_utc": latest_candle.isoformat() if latest_candle else None,
+            "models_registered": int(model_cnt),
+            "predictions_stored": int(pred_cnt),
+            "outcomes_verified": int(out_cnt),
+            "outcomes_pending": int(max(0, pred_cnt - out_cnt)),
+            "drift_events": int(drift_cnt),
+            "retraining_requests": int(retrain_cnt),
+            "model_health": [{"horizon": h.horizon, "status": h.status, "max_psi": round(float(h.max_psi), 4)} for h in hl],
+            "integrations": {
+                "fundamentals_api": "NOT_CONNECTED",
+                "email_sms_alerts": "NOT_CONNECTED",
+                "live_broker_orders": "DISABLED (Research Only)",
+            },
+        })
+    except Exception as e:
+        return jsonify({"success": False, "database": "ERROR", "error": str(e)[:200]}), 500
+
+
 
 
 
