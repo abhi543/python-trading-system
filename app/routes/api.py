@@ -2348,6 +2348,101 @@ def api_phase20_health():
     })
 
 
+# ==============================================================================
+# PHASE 21: TRADING PERFORMANCE INTELLIGENCE & CONTROLLED SELF-LEARNING
+# ==============================================================================
+
+def _load_real_closed_trades():
+    """Read real closed paper trades from DB (never fabricate trades or P&L)."""
+    try:
+        from app.models.trading import BotTrade
+        rows = BotTrade.query.filter_by(status='CLOSED').all()
+        return [{
+            'symbol': r.symbol,
+            'status': r.status,
+            'strategy_name': str(getattr(r, 'strategy_name', 'ALPHA') or 'ALPHA'),
+            'gross_pnl': float(getattr(r, 'pnl', 0.0) or 0.0),
+            'charges': float(getattr(r, 'charges', 0.0) or 0.0),
+            'net_pnl': float(getattr(r, 'pnl', 0.0) or 0.0),
+        } for r in rows]
+    except Exception:
+        return []
+
+
+@api_bp.route('/performance/v2/overview', methods=['GET'])
+def api_phase21_overview():
+    from quant.performance_intel import compute_performance_metrics, detect_performance_degradation
+    trades = _load_real_closed_trades()
+    metrics = compute_performance_metrics(trades)
+    deg = detect_performance_degradation(metrics)
+    return jsonify({
+        'success': True,
+        'phase': 21,
+        'account_mode': 'PAPER',
+        'auto_modify_live': False,
+        'auto_promote_candidates': False,
+        'metrics': metrics,
+        'degradation': deg,
+    })
+
+
+@api_bp.route('/performance/v2/strategies', methods=['GET'])
+def api_phase21_strategies():
+    from quant.performance_intel import classify_strategies
+    trades = _load_real_closed_trades()
+    return jsonify({
+        'success': True,
+        'phase': 21,
+        'account_mode': 'PAPER',
+        'strategies': classify_strategies(trades),
+    })
+
+
+@api_bp.route('/performance/v2/models', methods=['GET'])
+def api_phase21_models():
+    from app.services.phase14_forecast_service import get_performance_report
+    from app.services.phase15_regime_service import load_phase15_snapshot
+    p14 = get_performance_report()
+    p15 = load_phase15_snapshot() or {}
+    return jsonify({
+        'success': True,
+        'phase': 21,
+        'auto_promote': False,
+        'phase14_horizons': p14.get('horizons') if p14.get('success') else None,
+        'phase15_observed_1h_by_regime': p15.get('observed_1h_by_regime'),
+    })
+
+
+@api_bp.route('/performance/v2/candidates', methods=['GET', 'POST'])
+def api_phase21_candidates():
+    from quant.performance_intel import shadow_registry
+    if request.method == 'POST':
+        body = request.get_json(silent=True) or {}
+        if 'name' not in body:
+            return jsonify({'success': False, 'error': 'Missing candidate name'}), 400
+        rec = shadow_registry.register(
+            name=str(body['name']),
+            params=body.get('params') or {},
+            rationale=str(body.get('rationale', 'Shadow experiment')),
+            oos_metrics=body.get('oos_metrics'),
+        )
+        return jsonify({'success': True, 'phase': 21, 'candidate': rec})
+    items = shadow_registry.list_all()
+    return jsonify({'success': True, 'phase': 21, 'auto_promote': False, 'count': len(items), 'candidates': items})
+
+
+@api_bp.route('/performance/v2/health', methods=['GET'])
+def api_phase21_health():
+    return jsonify({
+        'success': True,
+        'phase': 21,
+        'mode': 'CONTROLLED_LEARNING_SHADOW',
+        'auto_modify_live': False,
+        'auto_promote_candidates': False,
+        'paper_live_isolated': True,
+    })
+
+
 
 
 

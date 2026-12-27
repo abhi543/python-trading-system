@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Performance Intelligence (Phase 21) | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<div style="padding:18px 22px; max-width:1460px; margin:0 auto;">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;">
+        <div>
+            <h1 style="margin:0; font-size:20px; font-weight:700; color:var(--text);">Trading Performance Intelligence (Phase 21)</h1>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;" id="p21-sub">Loading realized paper performance &amp; model diagnostics...</div>
+        </div>
+        <span style="font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">
+            CONTROLLED LEARNING · NO AUTO-PROMOTE
+        </span>
+    </div>
+
+    <div id="p21-kpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:12px; margin-bottom:16px;"></div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:14px;">
+        <div id="p21-models" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+        <div id="p21-regime" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+    </div>
+</div>
+
+<script>
+async function loadP21() {
+    const [ov, md] = await Promise.all([
+        fetch('/api/performance/v2/overview').then(r => r.json()),
+        fetch('/api/performance/v2/models').then(r => r.json()),
+    ]);
+    if (ov.success) {
+        const m = ov.metrics || {};
+        document.getElementById('p21-sub').textContent =
+            `Mode: ${ov.account_mode} · Status: ${m.status} · Degradation: ${(ov.degradation||{}).status || '—'}`;
+        document.getElementById('p21-kpis').innerHTML = [
+            ['Closed Trades', m.total_trades],
+            ['Net P&L', `₹${Number(m.net_pnl_inr||0).toFixed(2)}`],
+            ['Win Rate', `${m.win_rate_pct||0}%`],
+            ['Profit Factor', m.profit_factor||0],
+            ['Max Drawdown', `₹${Number(m.max_drawdown_inr||0).toFixed(2)}`],
+            ['Trading Costs', `₹${Number(m.total_costs_inr||0).toFixed(2)}`],
+        ].map(([k, v]) => `<div style="padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
+            <div style="font-size:11px; color:var(--text-muted);">${k}</div>
+            <div style="font-size:18px; font-weight:700; color:var(--text); margin-top:4px; font-variant-numeric:tabular-nums;">${v}</div>
+        </div>`).join('');
+    }
+    if (md.success) {
+        const hz = md.phase14_horizons || {};
+        document.getElementById('p21-models').innerHTML = `
+            <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Phase 14 Model Benchmarks (Selected per Horizon)</div>
+            ${['30M','1H','2H','3H'].map(h => {
+                const info = hz[h] || {};
+                return `<div style="display:flex; justify-content:space-between; font-size:11px; padding:4px 0; border-bottom:1px solid var(--border);">
+                    <strong style="color:var(--text);">${h}</strong>
+                    <span style="color:${info.selected_beats_baseline ? '#10b981' : '#f59e0b'};">${info.selected_model || '—'} (${info.selected_beats_baseline ? 'beats baseline' : 'baseline'})</span>
+                </div>`;
+            }).join('')}
+        `;
+        const rg = md.phase15_observed_1h_by_regime || {};
+        document.getElementById('p21-regime').innerHTML = `
+            <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Observed 1H Return by Market Regime (5d)</div>
+            ${Object.keys(rg).map(k => `<div style="display:flex; justify-content:space-between; font-size:11px; padding:4px 0; border-bottom:1px solid var(--border);">
+                <strong style="color:var(--text);">${k}</strong>
+                <span style="color:var(--text-muted);">n=${rg[k].sample_count} · mean ${rg[k].mean_fwd_1h_return_pct}%</span>
+            </div>`).join('')}
+        `;
+    }
+}
+document.addEventListener('DOMContentLoaded', loadP21);
+</script>
+{% endblock %}
