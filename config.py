@@ -16,13 +16,26 @@ def is_serverless_env() -> bool:
     return any(k in os.environ for k in SERVERLESS_ENV_KEYS)
 
 
+def _preferred_pg_driver() -> str:
+    """Use psycopg v3 when installed; fall back cleanly to psycopg2 on serverless builders."""
+    try:
+        import psycopg  # noqa: F401
+        return 'postgresql+psycopg://'
+    except ImportError:
+        try:
+            import psycopg2  # noqa: F401
+            return 'postgresql+psycopg2://'
+        except ImportError:
+            return 'postgresql+psycopg://'
+
+
 def normalize_database_url(raw_url: str) -> str:
-    """Normalize legacy postgres:// or postgresql:// URLs to use psycopg v3 driver."""
+    """Normalize legacy postgres:// or postgresql:// URLs to use an available Postgres driver."""
     url = (raw_url or '').strip()
     if url.startswith('postgres://'):
-        return 'postgresql+psycopg://' + url[len('postgres://'):]
+        return _preferred_pg_driver() + url[len('postgres://'):]
     if url.startswith('postgresql://') and not url.startswith('postgresql+'):
-        return 'postgresql+psycopg://' + url[len('postgresql://'):]
+        return _preferred_pg_driver() + url[len('postgresql://'):]
     return url
 
 
