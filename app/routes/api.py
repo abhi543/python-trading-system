@@ -2090,6 +2090,70 @@ def api_phase17_risk_health():
     })
 
 
+# ==============================================================================
+# PHASE 18: INTELLIGENT TRADE EXECUTION ENGINE & CENTRALIZED OMS (PAPER_SHADOW)
+# ==============================================================================
+
+@api_bp.route('/execution/v2/health', methods=['GET'])
+def api_phase18_exec_health():
+    from quant.oms import oms_engine
+    return jsonify({'success': True, 'phase': 18, **oms_engine.get_health()})
+
+
+@api_bp.route('/execution/v2/orders', methods=['GET'])
+def api_phase18_exec_orders():
+    from quant.oms import oms_engine
+    limit = request.args.get('limit', default=50, type=int)
+    orders = oms_engine.list_orders(limit=limit)
+    return jsonify({'success': True, 'phase': 18, 'count': len(orders), 'orders': orders})
+
+
+@api_bp.route('/execution/v2/submit', methods=['POST'])
+def api_phase18_exec_submit():
+    from quant.oms import oms_engine, select_order_type
+    body = request.get_json(silent=True) or {}
+    required = ('idempotency_key', 'symbol', 'side', 'qty', 'reference_price')
+    missing = [k for k in required if k not in body]
+    if missing:
+        return jsonify({'success': False, 'error': f'Missing required fields: {missing}'}), 400
+    ot = select_order_type(
+        spread_pct=body.get('spread_pct'),
+        volatility_state=str(body.get('volatility_state', 'NORMAL_VOLATILITY')),
+        relative_volume=float(body.get('relative_volume', 1.0)),
+        urgency=str(body.get('urgency', 'NORMAL')),
+        qty=int(body['qty']),
+    )
+    order = oms_engine.create_and_submit(
+        idempotency_key=str(body['idempotency_key']),
+        symbol=str(body['symbol']),
+        side=str(body['side']),
+        qty=int(body['qty']),
+        reference_price=float(body['reference_price']),
+        order_type=ot['order_type'],
+        risk_authorization_token=body.get('risk_authorization_token'),
+        risk_approved_qty=int(body.get('risk_approved_qty', 0)),
+        data_stale=bool(body.get('data_stale', False)),
+        simulate_timeout=bool(body.get('simulate_timeout', False)),
+        account_mode=str(body.get('account_mode', 'PAPER')),
+    )
+    return jsonify({'success': True, 'phase': 18, 'order_selection': ot, 'order': order})
+
+
+@api_bp.route('/execution/v2/reconcile', methods=['GET'])
+def api_phase18_exec_reconcile():
+    from quant.oms import oms_engine, reconcile_internal_vs_broker
+    res = reconcile_internal_vs_broker(oms_engine.list_orders(limit=100), broker_orders=None)
+    return jsonify({'success': True, 'phase': 18, **res})
+
+
+@api_bp.route('/execution/v2/halt', methods=['POST'])
+def api_phase18_exec_halt():
+    from quant.oms import oms_engine
+    body = request.get_json(silent=True) or {}
+    halted = bool(body.get('halted', True))
+    return jsonify({'success': True, 'phase': 18, **oms_engine.halt_new_entries(halted)})
+
+
 
 
 
