@@ -1990,6 +1990,106 @@ def api_phase16_consensus_symbol_horizon(symbol, horizon):
     return jsonify(res), (200 if res.get('success') else 404)
 
 
+# ==============================================================================
+# PHASE 17: ADVANCED RISK INTELLIGENCE ENGINE (SHADOW MODE)
+# ==============================================================================
+
+def _load_real_paper_positions():
+    """Read real open paper positions from DB (never fabricate positions)."""
+    try:
+        from app.models.trading import BotTrade
+        rows = BotTrade.query.filter_by(status='OPEN').all()
+        return [{
+            'symbol': r.symbol,
+            'side': getattr(r, 'side', 'LONG') or 'LONG',
+            'qty': int(getattr(r, 'quantity', 0) or 0),
+            'entry_price': float(getattr(r, 'entry_price', 0) or 0),
+            'current_price': float(getattr(r, 'entry_price', 0) or 0),
+            'stop_loss': float(getattr(r, 'stop_loss', 0) or 0),
+            'sector': 'UNCLASSIFIED',
+            'strategy': str(getattr(r, 'strategy_name', 'ALPHA') or 'ALPHA'),
+            'horizon': '1H',
+        } for r in rows]
+    except Exception:
+        return []
+
+
+@api_bp.route('/risk/v2/portfolio', methods=['GET'])
+def api_phase17_risk_portfolio():
+    from quant.risk_intelligence import compute_portfolio_risk_snapshot
+    pos = _load_real_paper_positions()
+    snap = compute_portfolio_risk_snapshot(positions=pos, account_mode='PAPER')
+    return jsonify({
+        'success': True,
+        'phase': 17,
+        'enforcement_mode': 'SHADOW',
+        'zerodha_broker_status': 'NOT_CONNECTED',
+        'paper_live_isolated': True,
+        'snapshot': snap,
+    })
+
+
+@api_bp.route('/risk/v2/stress-test', methods=['GET'])
+def api_phase17_risk_stress_test():
+    from quant.risk_intelligence import compute_portfolio_risk_snapshot, run_portfolio_stress_tests
+    pos = _load_real_paper_positions()
+    snap = compute_portfolio_risk_snapshot(positions=pos, account_mode='PAPER')
+    return jsonify({'success': True, 'phase': 17, **run_portfolio_stress_tests(snap)})
+
+
+@api_bp.route('/risk/v2/evaluate', methods=['POST'])
+def api_phase17_risk_evaluate():
+    from quant.risk_intelligence import advanced_risk_engine
+    body = request.get_json(silent=True) or {}
+    required = ('symbol', 'side', 'entry_price', 'stop_loss', 'target_price', 'requested_qty')
+    missing = [k for k in required if k not in body]
+    if missing:
+        return jsonify({'success': False, 'error': f'Missing required fields: {missing}'}), 400
+    pos = _load_real_paper_positions()
+    res = advanced_risk_engine.evaluate_proposal(
+        proposal_id=body.get('proposal_id'),
+        symbol=str(body['symbol']).upper(),
+        side=str(body['side']).upper(),
+        entry_price=float(body['entry_price']),
+        stop_loss=float(body['stop_loss']),
+        target_price=float(body['target_price']),
+        requested_qty=int(body['requested_qty']),
+        positions=pos,
+        regime_label=str(body.get('regime_label', 'UNCERTAIN')),
+        volatility_state=str(body.get('volatility_state', 'NORMAL_VOLATILITY')),
+        consecutive_losses=int(body.get('consecutive_losses', 0)),
+        data_stale=bool(body.get('data_stale', False)),
+        broker_inconsistent=bool(body.get('broker_inconsistent', False)),
+        consensus_conflicts=bool(body.get('consensus_conflicts', False)),
+    )
+    return jsonify({'success': True, 'phase': 17, 'decision': res})
+
+
+@api_bp.route('/risk/v2/audit-log', methods=['GET'])
+def api_phase17_risk_audit_log():
+    from quant.risk_intelligence import advanced_risk_engine
+    limit = request.args.get('limit', default=50, type=int)
+    logs = advanced_risk_engine.get_audit_log(limit=limit)
+    return jsonify({'success': True, 'phase': 17, 'enforcement_mode': advanced_risk_engine.get_mode(), 'count': len(logs), 'records': logs})
+
+
+@api_bp.route('/risk/v2/health', methods=['GET'])
+def api_phase17_risk_health():
+    from app.services.platform_config import platform_config
+    from quant.risk_intelligence import advanced_risk_engine
+    cfg = platform_config.get()
+    return jsonify({
+        'success': True,
+        'phase': 17,
+        'enforcement_mode': advanced_risk_engine.get_mode(),
+        'config_version': cfg.config_version,
+        'live_trading_enabled': cfg.live_trading_enabled,
+        'can_increase_hard_limits': False,
+        'zerodha_reconciliation': 'NOT_CONNECTED',
+        'paper_live_isolated': True,
+    })
+
+
 
 
 

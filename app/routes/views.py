@@ -56,6 +56,10 @@ def regime_page():
 def consensus_page():
     return render_template('consensus.html')
 
+@views_bp.route('/risk-center')
+def risk_center_page():
+    return render_template('risk_center.html')
+
 @views_bp.route('/debug-env')
 def debug_env():
     if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):
