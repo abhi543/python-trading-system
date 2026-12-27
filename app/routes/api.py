@@ -1924,6 +1924,72 @@ def api_phase15_regime_symbol(symbol):
     return jsonify(res), (200 if res.get('success') else 404)
 
 
+# ==============================================================================
+# PHASE 16: MULTI-MODEL CONSENSUS INTELLIGENCE & UNIFIED DECISION ENGINE
+# ==============================================================================
+
+@api_bp.route('/consensus/market', methods=['GET'])
+def api_phase16_consensus_market():
+    from app.services.phase16_consensus_service import get_market_consensus
+    res = get_market_consensus()
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/consensus/universe', methods=['GET'])
+def api_phase16_consensus_universe():
+    from app.services.phase16_consensus_service import get_universe_consensus
+    res = get_universe_consensus(
+        horizon=request.args.get('horizon', default='1H'),
+        decision=request.args.get('decision'),
+        min_quality=request.args.get('min_quality', type=float),
+        limit=request.args.get('limit', default=60, type=int),
+        offset=request.args.get('offset', default=0, type=int),
+    )
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/consensus/source-reliability', methods=['GET'])
+def api_phase16_consensus_reliability():
+    from app.services.phase16_consensus_service import get_consensus_source_reliability
+    res = get_consensus_source_reliability()
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/consensus/performance', methods=['GET'])
+def api_phase16_consensus_performance():
+    from app.services.phase16_consensus_service import get_consensus_performance
+    res = get_consensus_performance()
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/consensus/model-health', methods=['GET'])
+def api_phase16_consensus_health():
+    from app.services.phase16_consensus_service import get_consensus_model_health
+    res = get_consensus_model_health()
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/consensus/history/<symbol>', methods=['GET'])
+def api_phase16_consensus_history(symbol):
+    from app.services.phase16_consensus_service import get_consensus_history
+    res = get_consensus_history(symbol)
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/consensus/<symbol>', methods=['GET'])
+def api_phase16_consensus_symbol(symbol):
+    from app.services.phase16_consensus_service import get_symbol_consensus
+    res = get_symbol_consensus(symbol)
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/consensus/<symbol>/<horizon>', methods=['GET'])
+def api_phase16_consensus_symbol_horizon(symbol, horizon):
+    from app.services.phase16_consensus_service import get_symbol_consensus
+    res = get_symbol_consensus(symbol, horizon=horizon)
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
 
 
 

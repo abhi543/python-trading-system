@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Consensus Intelligence (Phase 16) | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<div style="padding:18px 22px; max-width:1460px; margin:0 auto;">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;">
+        <div>
+            <h1 style="margin:0; font-size:20px; font-weight:700; color:var(--text);">Multi-Model Consensus Intelligence (Phase 16)</h1>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;" id="p16-subtitle">Loading 6-source correlation-controlled consensus...</div>
+        </div>
+        <span style="font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">
+            PRACTICE ONLY · NO AUTO-EXECUTION
+        </span>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px; margin-bottom:16px;">
+        <div id="p16-market-card" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+        <div id="p16-rel-card" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+    </div>
+
+    <!-- Filters -->
+    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg)); margin-bottom:14px;">
+        <select id="p16-horizon" style="padding:7px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:12px;">
+            <option value="30M">30M Horizon</option>
+            <option value="1H" selected>1H Horizon</option>
+            <option value="2H">2H Horizon</option>
+            <option value="3H">3H Horizon</option>
+        </select>
+        <select id="p16-decision" style="padding:7px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:12px;">
+            <option value="">All Decisions</option>
+            <option value="BUY_CANDIDATE">BUY_CANDIDATE</option>
+            <option value="SELL_CANDIDATE">SELL_CANDIDATE</option>
+            <option value="HOLD">HOLD</option>
+            <option value="NO_TRADE">NO_TRADE</option>
+        </select>
+        <button onclick="loadP16Universe()" style="padding:7px 14px; border-radius:6px; border:none; background:var(--accent, #3b82f6); color:#fff; font-size:12px; font-weight:600; cursor:pointer;">Apply</button>
+        <span style="margin-left:auto; font-size:11px; color:var(--text-muted);" id="p16-count"></span>
+    </div>
+
+    <!-- Table -->
+    <div style="overflow-x:auto; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
+        <table style="width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums;">
+            <thead>
+                <tr style="border-bottom:1px solid var(--border); text-align:left; color:var(--text-muted); font-size:11px;">
+                    <th style="padding:10px 12px;">Symbol</th>
+                    <th style="padding:10px 12px;">Decision</th>
+                    <th style="padding:10px 12px;">Consensus</th>
+                    <th style="padding:10px 12px;">Quality (Exp.)</th>
+                    <th style="padding:10px 12px;">Net Move %</th>
+                    <th style="padding:10px 12px;">6 Sources (B / S / N)</th>
+                    <th style="padding:10px 12px;">Reason</th>
+                </tr>
+            </thead>
+            <tbody id="p16-tbody"></tbody>
+        </table>
+    </div>
+    <div style="margin-top:10px; font-size:11px; color:var(--text-muted);">
+        Note: Trade Quality Score (0–100) is an <strong>experimental</strong> evidence-quality metric, not a probability of profit. Proposals never bypass the Phase 13 Risk Engine.
+    </div>
+</div>
+
+<script>
+function decColor(d) {
+    if (d === 'BUY_CANDIDATE') return '#10b981';
+    if (d === 'SELL_CANDIDATE') return '#ef4444';
+    if (d === 'HOLD') return '#f59e0b';
+    return '#94a3b8';
+}
+
+async function loadP16Market() {
+    const res = await fetch('/api/consensus/market');
+    const data = await res.json();
+    if (!data.success) return;
+    const mc = data.market_consensus || {};
+    document.getElementById('p16-subtitle').textContent =
+        `Version ${data.consensus_version} · ${data.trading_days} IST trading days · Nifty regime: ${mc.market_regime} · advancing ${mc.breadth_pct_advancing}%`;
+    const dist = mc.decision_distribution_by_horizon || {};
+    document.getElementById('p16-market-card').innerHTML = `
+        <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">DECISION DISTRIBUTION BY HORIZON</div>
+        ${['30M','1H','2H','3H'].map(h => {
+            const x = dist[h] || {};
+            return `<div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
+                <strong style="color:var(--text);">${h}</strong>
+                <span style="color:var(--text-muted);">BUY ${x.BUY_CANDIDATE||0} · SELL ${x.SELL_CANDIDATE||0} · HOLD ${x.HOLD||0} · NO_TRADE ${x.NO_TRADE||0}</span>
+            </div>`;
+        }).join('')}
+    `;
+}
+
+async function loadP16Rel() {
+    const res = await fetch('/api/consensus/source-reliability');
+    const data = await res.json();
+    if (!data.success) return;
+    const sr = data.source_reliability || {};
+    document.getElementById('p16-rel-card').innerHTML = `
+        <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">6 SOURCE RELIABILITY PRIORS (GROUP-CAPPED)</div>
+        ${Object.keys(sr).map(k => `<div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
+            <span style="color:var(--text); font-weight:600;">${k}</span>
+            <span style="color:var(--text-muted);">${sr[k].reliability_score} · ${sr[k].status}</span>
+        </div>`).join('')}
+    `;
+}
+
+async function loadP16Universe() {
+    const h = document.getElementById('p16-horizon').value;
+    const d = document.getElementById('p16-decision').value;
+    const q = new URLSearchParams({ horizon: h, limit: '60' });
+    if (d) q.set('decision', d);
+    const res = await fetch('/api/consensus/universe?' + q.toString());
+    const data = await res.json();
+    if (!data.success) return;
+    document.getElementById('p16-count').textContent = `${data.total} stocks (${h})`;
+    document.getElementById('p16-tbody').innerHTML = (data.rows || []).map(r => {
+        const dc = decColor(r.decision);
+        return `<tr style="border-bottom:1px solid var(--border);">
+            <td style="padding:9px 12px; font-weight:700; color:var(--text);">${r.symbol}</td>
+            <td style="padding:9px 12px; font-weight:700; color:${dc};">${r.decision}</td>
+            <td style="padding:9px 12px; color:var(--text);">${Number(r.consensus_score).toFixed(3)}</td>
+            <td style="padding:9px 12px; color:var(--text);">${r.trade_quality_score} / 100</td>
+            <td style="padding:9px 12px; color:var(--text-muted);">${Number(r.expected_net_move_pct).toFixed(2)}%</td>
+            <td style="padding:9px 12px; color:var(--text-muted);">${(r.bullish_sources||[]).length} / ${(r.bearish_sources||[]).length} / ${(r.neutral_sources||[]).length}</td>
+            <td style="padding:9px 12px; font-size:11px; color:var(--text-muted);">${r.decision_reason}</td>
+        </tr>`;
+    }).join('');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadP16Market();
+    loadP16Rel();
+    loadP16Universe();
+});
+</script>
+{% endblock %}

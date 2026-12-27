@@ -52,6 +52,10 @@ def forecasts_page():
 def regime_page():
     return render_template('regime.html')
 
+@views_bp.route('/consensus')
+def consensus_page():
+    return render_template('consensus.html')
+
 @views_bp.route('/debug-env')
 def debug_env():
     if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):
