@@ -597,3 +597,84 @@ def intelligence_accountability(caller: str = Depends(require_worker_or_admin)):
 @app.get('/api/intelligence/performance-comparison')
 def intelligence_perf_comparison(caller: str = Depends(require_worker_or_admin)):
     return intelligence_ensemble_performance(caller=caller)
+
+
+# ==============================================================================
+# PHASE 6: FORECAST ACCOUNTABILITY, MONITORING, LEARNING & GOVERNANCE APIS
+# ==============================================================================
+
+@app.get('/api/accountability/overview')
+def accountability_overview(caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import ModelPredictionRow, PredictionOutcomeRow
+    with get_db_session() as session:
+        total = session.query(func.count(ModelPredictionRow.id)).scalar() or 0
+        completed = session.query(func.count(PredictionOutcomeRow.prediction_id)).scalar() or 0
+        return {
+            'total_predictions': total,
+            'completed_outcomes': completed,
+            'pending_outcomes': max(0, total - completed),
+            'status': 'SUFFICIENT' if completed >= 30 else 'INSUFFICIENT_DATA',
+        }
+
+
+@app.get('/api/accountability/predictions')
+def accountability_predictions(limit: int = 50, caller: str = Depends(require_worker_or_admin)):
+    return predictions_latest(limit=limit, caller=caller)
+
+
+@app.get('/api/accountability/outcomes')
+def accountability_outcomes(limit: int = 50, caller: str = Depends(require_worker_or_admin)):
+    from app.models.ml_models import PredictionOutcomeRow
+    with get_db_session() as session:
+        rows = session.query(PredictionOutcomeRow).order_by(PredictionOutcomeRow.verified_at.desc()).limit(min(max(1, limit), 200)).all()
+        return {'count': len(rows), 'outcomes': [{'prediction_id': r.prediction_id, 'actual_return': r.actual_return, 'actual_direction': r.actual_direction, 'direction_correct': r.direction_correct, 'in_q10_q90_band': r.in_q10_q90_band, 'abs_error': r.abs_error} for r in rows]}
+
+
+@app.get('/api/accountability/performance')
+def accountability_performance(caller: str = Depends(require_worker_or_admin)):
+    return predictions_performance(caller=caller)
+
+
+@app.get('/api/monitoring/model-health')
+def monitoring_model_health(caller: str = Depends(require_worker_or_admin)):
+    return intelligence_model_health(caller=caller)
+
+
+@app.get('/api/monitoring/drift')
+def monitoring_drift(caller: str = Depends(require_worker_or_admin)):
+    from app.models.accountability_models import ModelDriftEventRow
+    with get_db_session() as session:
+        rows = session.query(ModelDriftEventRow).order_by(ModelDriftEventRow.detected_at.desc()).limit(50).all()
+        return {'count': len(rows), 'events': [{'horizon': r.horizon, 'drift_type': r.drift_type, 'metric': r.metric_name, 'value': r.metric_value, 'severity': r.severity} for r in rows]}
+
+
+@app.get('/api/learning/status')
+def learning_status(caller: str = Depends(require_worker_or_admin)):
+    from app.models.accountability_models import RetrainingRequestRow, ModelPromotionHistoryRow
+    with get_db_session() as session:
+        return {
+            'auto_promote_enabled': False,
+            'retraining_requests': session.query(func.count(RetrainingRequestRow.id)).scalar() or 0,
+            'promotion_decisions': session.query(func.count(ModelPromotionHistoryRow.id)).scalar() or 0,
+        }
+
+
+@app.post('/api/learning/retraining-requests')
+def create_retraining_request(horizon: str = '1h', reason: str = 'MANUAL_REVIEW', caller: str = Depends(require_worker_or_admin)):
+    from app.models.accountability_models import RetrainingRequestRow, AccountabilityAuditLogRow
+    with get_db_session() as session:
+        req = RetrainingRequestRow(horizon=horizon, trigger_reason=reason, status='PENDING', requested_by=caller)
+        session.add(req)
+        session.add(AccountabilityAuditLogRow(event_type='RETRAINING_REQUESTED', actor=caller, details_json={'horizon': horizon, 'reason': reason}))
+        session.flush()
+        return {'id': req.id, 'horizon': horizon, 'status': 'PENDING', 'auto_promote': False}
+
+
+@app.get('/api/paper/performance')
+def paper_performance(caller: str = Depends(require_worker_or_admin)):
+    from app.models.accountability_models import PaperTradeRecordRow
+    from quant.accountability.paper_tracker import PaperPerformanceTracker
+    with get_db_session() as session:
+        rows = session.query(PaperTradeRecordRow).all()
+        trades = [{'gross_pnl': r.gross_pnl, 'transaction_costs': r.transaction_costs, 'net_pnl': r.net_pnl} for r in rows]
+    return PaperPerformanceTracker().summarize_portfolio(trades)

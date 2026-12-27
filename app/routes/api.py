@@ -1280,6 +1280,35 @@ def get_ai_lab_intelligence():
         return jsonify({"success": False, "error": str(e)[:200], "rankings_1h": [], "comparisons": []}), 500
 
 
+@api_bp.route('/ai-lab/accountability', methods=['GET'])
+def get_ai_lab_accountability():
+    """Lightweight read-only Phase 6 accountability summary for /ai-lab."""
+    from sqlalchemy import func
+    from app.models.ml_models import ModelPredictionRow, PredictionOutcomeRow
+    from app.models.accountability_models import RetrainingRequestRow, ModelDriftEventRow
+    try:
+        total = db.session.query(func.count(ModelPredictionRow.id)).scalar() or 0
+        completed = db.session.query(func.count(PredictionOutcomeRow.prediction_id)).scalar() or 0
+        correct = db.session.query(func.count(PredictionOutcomeRow.prediction_id)).filter_by(direction_correct=True).scalar() or 0
+        in_band = db.session.query(func.count(PredictionOutcomeRow.prediction_id)).filter_by(in_q10_q90_band=True).scalar() or 0
+        drift_cnt = db.session.query(func.count(ModelDriftEventRow.id)).scalar() or 0
+        retrain_cnt = db.session.query(func.count(RetrainingRequestRow.id)).scalar() or 0
+        return jsonify({
+            "success": True,
+            "total_predictions": int(total),
+            "completed_outcomes": int(completed),
+            "pending_outcomes": int(max(0, total - completed)),
+            "direction_accuracy": round(correct / completed, 4) if completed else None,
+            "q10_q90_coverage": round(in_band / completed, 4) if completed else None,
+            "drift_events": int(drift_cnt),
+            "retraining_requests": int(retrain_cnt),
+            "status": "SUFFICIENT" if completed >= 30 else "INSUFFICIENT_DATA",
+            "auto_promote": False,
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)[:200]}), 500
+
+
 
 
 
