@@ -1697,6 +1697,51 @@ def get_platform_strategy():
         return jsonify({'success': False, 'error': str(e)[:200], 'leaderboard': []}), 500
 
 
+@api_bp.route('/bot/brain-status', methods=['GET'])
+def get_bot_brain_status():
+    """Returns live Neon Brain connection status & Risk/Timing-filtered paper trade candidates for Alpha."""
+    from app.services.alpha_brain_bridge import fetch_live_brain_status
+    horizon = request.args.get('horizon', '1h')
+    if horizon not in ('1h', '2h', '3h'):
+        horizon = '1h'
+    return jsonify({'success': True, **fetch_live_brain_status(horizon=horizon)})
+
+
+@api_bp.route('/bot/brain-trade-cycle', methods=['POST'])
+def run_bot_brain_trade_cycle():
+    """
+    Executes Alpha's paper-trading cycle STRICTLY from Brain-approved candidates.
+    Respects Brain NO_TRADE and Phase 10 Risk rejections (zero forced trades, zero live orders).
+    """
+    from app.services.alpha_brain_bridge import fetch_live_brain_status
+    from app.services.bot import bot_instance
+    from app.services.paper_trader import PaperTradingEngine
+
+    body = request.get_json(silent=True) or {}
+    horizon = str(body.get('horizon', '1h'))
+    if horizon not in ('1h', '2h', '3h'):
+        horizon = '1h'
+
+    brain = fetch_live_brain_status(horizon=horizon)
+    executed = []
+    if brain.get('connected') and brain.get('approved_candidates'):
+        for c in brain['approved_candidates'][:2]:
+            side = 'BUY' if c['direction'] == 'LONG' else 'SELL'
+            res = PaperTradingEngine.execute_order(c['symbol'], side, int(c['quantity']))
+            if res.get('success'):
+                executed.append({'symbol': c['symbol'], 'side': side, 'quantity': c['quantity'], 'price': res.get('price')})
+                bot_instance.add_log(f"🧠 [BRAIN PAPER {side}] {c['quantity']} {c['symbol']} @ ₹{res.get('price')} (SL ₹{c['stop_loss']}, T1 ₹{c['target_1']})", "SUCCESS")
+    else:
+        bot_instance.add_log(f"🧠 [BRAIN HOLD] {brain.get('summary', 'No approved trades')}", "INFO")
+
+    return jsonify({
+        'success': True,
+        'paper_only': True,
+        'brain': brain,
+        'executed_paper_trades': executed,
+    })
+
+
 
 
 
