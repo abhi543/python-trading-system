@@ -40,6 +40,21 @@
                 <h1 class="bot-title"><i class="fa-solid fa-microchip" style="color: var(--profit);"></i> Alpha AI — Walk-Forward ML Trading Engine</h1>
                 <p class="bot-subtitle">Autonomous 30–60m Ridge-Regularized Walk-Forward ML predictor across NIFTY 200 &amp; Top Turnover equities with strict risk-reward &amp; 09:15–15:00 IST auto-schedule.</p>
 
+                <!-- CONNECTED QUANT BRAIN (PHASES 4-12) STATUS STRIP -->
+                <div class="alpha-streak-strip" id="alpha-brain-card" style="border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.06);">
+                    <div class="streak-left" style="flex-wrap: wrap;">
+                        <span class="streak-label"><i class="fa-solid fa-brain" style="color: #10b981;"></i> NEON BRAIN (PHASES 4–12)</span>
+                        <span class="streak-status-pill" id="brain-conn-pill">Checking...</span>
+                        <span class="streak-status-pill tabular-nums" id="brain-meta-pill">Paper Only · Zero Live Orders</span>
+                        <span style="font-size: 12px; color: var(--text-muted);" id="brain-summary-text">Loading Brain status...</span>
+                    </div>
+                    <div class="streak-right">
+                        <button type="button" class="btn-sm btn-outline" id="btn-run-brain-cycle" onclick="runBrainTradeCycle()" style="border-color: rgba(16, 185, 129, 0.5); color: #10b981; font-weight: 700;">
+                            <i class="fa-solid fa-bolt"></i> Run Brain Cycle
+                        </button>
+                    </div>
+                </div>
+
                 <!-- 5-DAY PROFIT STREAK & EXCEL REPORT STRIP -->
                 <div class="alpha-streak-strip" id="alpha-streak-card">
                     <div class="streak-left">
@@ -447,7 +462,7 @@
                                 <i class="fa-solid fa-rotate"></i> Refresh
                             </button>
                             <button class="btn-sm btn-outline" style="color: #ff7575; border-color: rgba(255, 75, 75, 0.4); font-weight: 700;" onclick="resetPortfolioTo10Lakh()" title="Reset portfolio cash to ₹20,000 and clear holdings">
-                                <i class="fa-solid fa-rotate-left"></i> Reset to ₹50k
+                                <i class="fa-solid fa-rotate-left"></i> Reset to ₹20k
                             </button>
                         </div>
                     </div>
@@ -532,16 +547,16 @@
                                 </tbody>
                             </table>
                         </div>
-                        <!-- HOLDINGS HEATMAP CONTAINER -->
+                    </div>
+
+                    <!-- TAB 1: ACTIVE HOLDINGS -->
+                    <div id="view-active-holdings" style="display: none;">
+                        <!-- HOLDINGS HEATMAP CONTAINER (FIXED: moved inside active holdings tab) -->
                         <div id="holdings-heatmap-container" style="display: none; padding: 1.25rem;">
                             <div id="holdings-heatmap-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem;">
                                 <!-- Dynamically populated by renderHoldingsHeatmap() -->
                             </div>
                         </div>
-                    </div>
-
-                    <!-- TAB 1: ACTIVE HOLDINGS -->
-                    <div id="view-active-holdings" style="display: none;">
                         <!-- HOLDINGS SEARCH & FILTER TOOLBAR -->
                         <div class="holdings-toolbar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; padding: 0.85rem 1.25rem; background: rgba(255, 255, 255, 0.02); border-bottom: 1px solid rgba(255, 255, 255, 0.06);">
                             <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; flex: 1; min-width: 280px;">
@@ -912,7 +927,7 @@
                             <div class="rule-icon"><i class="fa-solid fa-shield-heart" style="color: var(--blue);"></i></div>
                             <div>
                                 <h4>Breakeven Shield & Trailing Stop (Option B)</h4>
-                                <p>Once gain touches <strong>+2.0%</strong>, the stop loss ratchets up to entry price (100% Risk-Free). Trails higher peaks at $1.5 \times ATR$ distance.</p>
+                                <p>Once gain touches <strong>+2.0%</strong>, the stop loss ratchets up to entry price (rounded to ₹0.05 tick + fee buffer). Trails higher peaks at <strong>1.5 × ATR</strong> distance.</p>
                             </div>
                         </div>
 
@@ -5307,5 +5322,52 @@
 
     setInterval(updateElapsedTimer, 1000);
     updateElapsedTimer();
+
+    async function loadBrainStatus() {
+        const pill = document.getElementById('brain-conn-pill');
+        const meta = document.getElementById('brain-meta-pill');
+        const sum = document.getElementById('brain-summary-text');
+        if (!pill || !sum) return;
+        try {
+            const res = await fetch('/api/bot/brain-status?horizon=1h');
+            const d = await res.json();
+            if (d.connected) {
+                pill.textContent = 'Connected · ' + (d.regime || 'UNCERTAIN');
+                pill.style.color = '#10b981';
+                if (meta) meta.textContent = `${d.trading_days || 0}d History · ${d.approved_count || 0} Approved · ${d.no_trade_count || 0} NO_TRADE`;
+                sum.textContent = d.summary || 'Paper only — zero live broker orders.';
+            } else {
+                pill.textContent = 'Offline';
+                pill.style.color = '#ef4444';
+                sum.textContent = d.summary || 'Brain temporarily unreachable.';
+            }
+        } catch (e) {
+            pill.textContent = 'Error';
+            pill.style.color = '#ef4444';
+            sum.textContent = 'Could not reach /api/bot/brain-status.';
+        }
+    }
+
+    async function runBrainTradeCycle() {
+        const btn = document.getElementById('btn-run-brain-cycle');
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking Brain...'; }
+        try {
+            const res = await fetch('/api/bot/brain-trade-cycle', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ horizon: '1h' })
+            });
+            const d = await res.json();
+            const cnt = (d.executed_paper_trades || []).length;
+            if (window.showGlobalToast) {
+                window.showGlobalToast(cnt > 0 ? `Brain executed ${cnt} paper trade(s) with SL/TP.` : ((d.brain && d.brain.summary) || 'Brain HOLD — 0 forced trades.'), cnt > 0 ? 'success' : 'info');
+            }
+            await loadBrainStatus();
+        } catch (e) {
+            if (window.showGlobalToast) window.showGlobalToast('Brain cycle failed: ' + e.message, 'error');
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Run Brain Cycle'; }
+        }
+    }
+
+    loadBrainStatus();
 </script>
 {% endblock %}

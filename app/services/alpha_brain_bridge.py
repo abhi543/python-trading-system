@@ -120,8 +120,12 @@ def evaluate_brain_candidates(
 
 def fetch_live_brain_status(horizon: str = '1h', profile: RiskProfile | None = None) -> dict[str, Any]:
     """Load latest Brain signals from Neon PostgreSQL and run through Phase 10 Risk + Phase 11 Timing."""
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import func
+    from app import db
     from app.models.intelligence_models import MarketRegimeHistoryRow, ModelHealthHistoryRow, OpportunityRankingRow
     from app.models.ml_models import ModelRegistryRow
+    from app.models.trading import Position, TradeHistory
 
     try:
         reg = MarketRegimeHistoryRow.query.order_by(MarketRegimeHistoryRow.timestamp_utc.desc()).first()
@@ -129,12 +133,20 @@ def fetch_live_brain_status(horizon: str = '1h', profile: RiskProfile | None = N
         models = ModelRegistryRow.query.all()
         trading_days = max([int((m.params_json or {}).get('trading_days') or 0) for m in models] or [0])
 
-        opps = OpportunityRankingRow.query.filter_by(horizon=horizon).order_by(
-            OpportunityRankingRow.timestamp_utc.desc(), OpportunityRankingRow.rank.asc()
-        ).limit(50).all()
+        latest_ts = db.session.query(func.max(OpportunityRankingRow.timestamp_utc)).filter_by(horizon=horizon).scalar()
+        q = OpportunityRankingRow.query.filter_by(horizon=horizon)
+        if latest_ts is not None:
+            q = q.filter_by(timestamp_utc=latest_ts)
+        opps = q.order_by(OpportunityRankingRow.rank.asc()).limit(50).all()
 
-        rows = [
-            {
+        # Deduplicate strictly by symbol
+        seen = set()
+        rows = []
+        for o in opps:
+            if o.symbol in seen:
+                continue
+            seen.add(o.symbol)
+            rows.append({
                 'symbol': o.symbol,
                 'sector': o.sector,
                 'reference_price': float(o.reference_price),
@@ -144,15 +156,45 @@ def fetch_live_brain_status(horizon: str = '1h', profile: RiskProfile | None = N
                 'q90_return': float(o.q90_return),
                 'quality_score': float(o.quality_score),
                 'agreement_score': float(o.agreement_score),
+            })
+
+        # Pull REAL live DB risk state so Phase 10 caps are genuinely enforced
+        open_pos_rows = Position.query.filter(Position.quantity > 0).all()
+        open_positions = [
+            {
+                'symbol': p.symbol,
+                'sector': 'Other',
+                'value': float(p.quantity * p.average_price),
+                'side': getattr(p, 'side', 'LONG') or 'LONG',
+                'risk_at_stop': abs(float(p.average_price) - float(p.stop_loss or p.average_price)) * float(p.quantity),
             }
-            for o in opps
+            for p in open_pos_rows
         ]
+        ist_now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        ist_day_start_utc = datetime(ist_now.year, ist_now.month, ist_now.day, tzinfo=timezone.utc) - timedelta(hours=5, minutes=30)
+        today_closed = TradeHistory.query.filter(
+            TradeHistory.side.in_(['SELL', 'COVER']),
+            TradeHistory.timestamp >= ist_day_start_utc,
+        ).order_by(TradeHistory.timestamp.desc()).all()
+        daily_net_pnl = sum(float(t.realized_pnl or 0.0) for t in today_closed)
+        trades_today = len(today_closed)
+        consec_losses = 0
+        for t in today_closed:
+            if float(t.realized_pnl or 0.0) < 0:
+                consec_losses += 1
+            else:
+                break
+
         return evaluate_brain_candidates(
             rows=rows,
             regime=reg.regime if reg else 'UNCERTAIN',
             trading_days=trading_days,
             health_status=hl.status if hl else 'INSUFFICIENT_DATA',
             profile=profile,
+            daily_net_pnl=daily_net_pnl,
+            trades_today=trades_today,
+            consecutive_losses=consec_losses,
+            open_positions=open_positions,
         )
     except Exception as e:
         return {

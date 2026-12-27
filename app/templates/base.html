@@ -392,17 +392,16 @@
         }
 
         function setTradingMode(mode) {
-            const m = mode === 'live' ? 'live' : 'paper';
-            if (m === 'live') {
-                window.showGlobalToast('Paper trading engine active — live broker execution requires Kite/Upstox API integration.', 'info');
+            if (mode === 'live') {
+                window.showGlobalToast('PAPER SIMULATION ONLY — live broker execution is disabled until Kite/Upstox API integration.', 'warning');
             }
-            localStorage.setItem('trading_mode', m);
-            document.body.classList.toggle('trading-mode-live', m === 'live');
+            localStorage.setItem('trading_mode', 'paper');
+            document.body.classList.remove('trading-mode-live');
             const pBtn = document.getElementById('mode-btn-paper');
             const lBtn = document.getElementById('mode-btn-live');
             if (pBtn && lBtn) {
-                pBtn.classList.toggle('active-paper', m === 'paper');
-                lBtn.classList.toggle('active-live', m === 'live');
+                pBtn.classList.add('active-paper');
+                lBtn.classList.remove('active-live');
             }
         }
 

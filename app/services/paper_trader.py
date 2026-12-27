@@ -297,13 +297,13 @@ class PaperTradingEngine:
         # -------------------------------------------------------------
         if (side in ["BUY", "COVER"]) and position and pos_side == "SHORT":
             charges_data = PaperTradingEngine.calculate_transaction_charges(turnover, "BUY")
-            total_charges = charges_data["total_charges"]
-
             qty_to_cover = min(quantity, position.quantity)
             cost_basis = round(qty_to_cover * position.average_price, 2)
+            entry_charges_data = PaperTradingEngine.calculate_transaction_charges(cost_basis, "SELL")
+            total_charges = round(charges_data["total_charges"] + entry_charges_data["total_charges"], 2)
             margin_originally_blocked = round(cost_basis / PaperTradingEngine.LEVERAGE, 2)
             cover_turnover = round(qty_to_cover * price, 2)
-            # Short profit = entry price - cover price
+            # Short profit = entry price - cover price (minus round-trip entry + exit charges)
             gross_pnl = cost_basis - cover_turnover
             net_realized_pnl = round(gross_pnl - total_charges, 2)
 
@@ -354,13 +354,13 @@ class PaperTradingEngine:
         # -------------------------------------------------------------
         elif (side == "SELL") and position and pos_side == "LONG":
             charges_data = PaperTradingEngine.calculate_transaction_charges(turnover, "SELL")
-            total_charges = charges_data["total_charges"]
-
             qty_to_sell = min(quantity, position.quantity)
             cost_basis = round(qty_to_sell * position.average_price, 2)
+            entry_charges_data = PaperTradingEngine.calculate_transaction_charges(cost_basis, "BUY")
+            total_charges = round(charges_data["total_charges"] + entry_charges_data["total_charges"], 2)
             margin_originally_blocked = round(cost_basis / PaperTradingEngine.LEVERAGE, 2)
             sell_turnover = round(qty_to_sell * price, 2)
-            # Long profit = sell price - entry price
+            # Long profit = sell price - entry price (minus round-trip entry + exit charges)
             gross_pnl = sell_turnover - cost_basis
             net_realized_pnl = round(gross_pnl - total_charges, 2)
 

@@ -846,8 +846,6 @@ def get_bot_overview():
         client_positions = body.get('client_positions')
         explicit_clear = bool(body.get('explicit_clear', False))
         sync_positions_from_client(client_positions, explicit_clear=explicit_clear)
-        client_closed_trades = body.get('client_closed_trades')
-        sync_closed_trades_from_client(client_closed_trades)
         client_running = body.get('is_running')
         if client_running is not None:
             bot_instance.is_running = bool(client_running)
@@ -1704,17 +1702,20 @@ def get_bot_brain_status():
     horizon = request.args.get('horizon', '1h')
     if horizon not in ('1h', '2h', '3h'):
         horizon = '1h'
-    return jsonify({'success': True, **fetch_live_brain_status(horizon=horizon)})
+    brain = fetch_live_brain_status(horizon=horizon)
+    return jsonify({'success': bool(brain.get('connected')), **brain})
 
 
 @api_bp.route('/bot/brain-trade-cycle', methods=['POST'])
 def run_bot_brain_trade_cycle():
     """
     Executes Alpha's paper-trading cycle STRICTLY from Brain-approved candidates.
+    Enforces trading hours, live DB risk state, and persists SL/TP/strategy onto Position.
     Respects Brain NO_TRADE and Phase 10 Risk rejections (zero forced trades, zero live orders).
     """
+    from app.models.trading import Position
     from app.services.alpha_brain_bridge import fetch_live_brain_status
-    from app.services.bot import bot_instance
+    from app.services.bot import bot_instance, is_alpha_trading_hours
     from app.services.paper_trader import PaperTradingEngine
 
     body = request.get_json(silent=True) or {}
@@ -1723,13 +1724,31 @@ def run_bot_brain_trade_cycle():
         horizon = '1h'
 
     brain = fetch_live_brain_status(horizon=horizon)
+    if not brain.get('connected'):
+        return jsonify({'success': False, 'paper_only': True, 'brain': brain, 'executed_paper_trades': []}), 503
+
+    if not is_alpha_trading_hours() and not body.get('dry_run', False):
+        bot_instance.add_log("🧠 [BRAIN HOLD] Outside Alpha trading hours (09:15–15:00 IST). No paper order placed.", "INFO")
+        return jsonify({'success': True, 'paper_only': True, 'market_closed_hold': True, 'brain': brain, 'executed_paper_trades': []})
+
     executed = []
-    if brain.get('connected') and brain.get('approved_candidates'):
+    if brain.get('approved_candidates'):
         for c in brain['approved_candidates'][:2]:
             side = 'BUY' if c['direction'] == 'LONG' else 'SELL'
             res = PaperTradingEngine.execute_order(c['symbol'], side, int(c['quantity']))
             if res.get('success'):
-                executed.append({'symbol': c['symbol'], 'side': side, 'quantity': c['quantity'], 'price': res.get('price')})
+                pos = Position.query.filter_by(symbol=c['symbol']).first()
+                if pos and pos.quantity > 0:
+                    pos.stop_loss = float(c['stop_loss'])
+                    pos.take_profit = float(c['target_1'])
+                    pos.peak_price = float(res.get('price') or c['price'])
+                    if hasattr(pos, 'strategy_name'):
+                        pos.strategy_name = 'BRAIN_V1'
+                    db.session.commit()
+                executed.append({
+                    'symbol': c['symbol'], 'side': side, 'quantity': c['quantity'],
+                    'price': res.get('price'), 'stop_loss': c['stop_loss'], 'take_profit': c['target_1'],
+                })
                 bot_instance.add_log(f"🧠 [BRAIN PAPER {side}] {c['quantity']} {c['symbol']} @ ₹{res.get('price')} (SL ₹{c['stop_loss']}, T1 ₹{c['target_1']})", "SUCCESS")
     else:
         bot_instance.add_log(f"🧠 [BRAIN HOLD] {brain.get('summary', 'No approved trades')}", "INFO")

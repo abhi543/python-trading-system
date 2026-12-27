@@ -1992,7 +1992,7 @@ class AutoTradingBot:
                             margin_needed = round((trade_qty * price) / self.leverage, 2)
 
                             if available_cash >= margin_needed:
-                                exec_res = self.engine.execute_order(symbol, "BUY", trade_qty, execution_price=price, force_bypass_day_limit=True)
+                                exec_res = self.engine.execute_order(symbol, "BUY", trade_qty, execution_price=price, force_bypass_day_limit=bool(is_explicit_test))
                                 if exec_res.get("success"):
                                     if not self.is_after_hours_forced:
                                         already_traded_today.add(symbol)
