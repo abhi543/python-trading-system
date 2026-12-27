@@ -32,14 +32,24 @@ def _resolve_snapshot_path() -> Path | None:
 
 def load_phase14_snapshot() -> dict[str, Any] | None:
     path = _resolve_snapshot_path()
-    if path is None:
-        return None
-    mtime = path.stat().st_mtime
-    if _CACHE['data'] is not None and _CACHE['mtime'] == mtime:
+    if path is not None:
+        mtime = path.stat().st_mtime
+        if _CACHE['data'] is not None and _CACHE['mtime'] == mtime:
+            return _CACHE['data']
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+            _CACHE['mtime'] = mtime
+            _CACHE['data'] = data
+            return data
+        except Exception:
+            pass
+    # Fallback for Vercel serverless bundles where loose .json files are not traced
+    if _CACHE['data'] is not None:
         return _CACHE['data']
     try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-        _CACHE['mtime'] = mtime
+        from app.data.phase14_snapshot_data import SNAPSHOT_JSON
+        data = json.loads(SNAPSHOT_JSON)
+        _CACHE['mtime'] = -1
         _CACHE['data'] = data
         return data
     except Exception:
