@@ -44,6 +44,10 @@ def execution_page():
 def strategy_page():
     return render_template('strategy.html')
 
+@views_bp.route('/forecasts')
+def forecasts_page():
+    return render_template('forecasts.html')
+
 @views_bp.route('/debug-env')
 def debug_env():
     if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):

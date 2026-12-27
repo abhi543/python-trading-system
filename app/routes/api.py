@@ -1813,6 +1813,68 @@ def get_platform_health_matrix():
     return get_platform_state()
 
 
+# ==============================================================================
+# PHASE 14: MULTI-HORIZON AI PRICE FORECASTING ENGINE (30M / 1H / 2H / 3H)
+# ==============================================================================
+
+@api_bp.route('/forecasts', methods=['GET'])
+def api_phase14_forecasts():
+    """Paginated & filterable 50-stock × 4-horizon forecast table."""
+    from app.services.phase14_forecast_service import get_forecasts_table
+    limit = request.args.get('limit', default=50, type=int)
+    offset = request.args.get('offset', default=0, type=int)
+    res = get_forecasts_table(
+        symbol=request.args.get('symbol'),
+        horizon=request.args.get('horizon'),
+        direction=request.args.get('direction'),
+        data_quality=request.args.get('data_quality'),
+        limit=limit,
+        offset=offset,
+    )
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/forecast/<symbol>', methods=['GET'])
+def api_phase14_forecast_symbol(symbol):
+    """All 4 horizon forecasts for one NSE Nifty 50 stock."""
+    from app.services.phase14_forecast_service import get_symbol_forecast
+    res = get_symbol_forecast(symbol)
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/forecast/<symbol>/<horizon>', methods=['GET'])
+def api_phase14_forecast_symbol_horizon(symbol, horizon):
+    """Single stock + single horizon (30M, 1H, 2H, 3H) forecast payload."""
+    from app.services.phase14_forecast_service import get_symbol_forecast
+    res = get_symbol_forecast(symbol, horizon=horizon)
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/forecast-performance', methods=['GET'])
+def api_phase14_forecast_performance():
+    """Out-of-sample benchmark, calibration, and interval coverage by horizon."""
+    from app.services.phase14_forecast_service import get_performance_report
+    res = get_performance_report()
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/forecast-history/<symbol>', methods=['GET'])
+def api_phase14_forecast_history(symbol):
+    """Persistent logged forecast history from DB (never fabricated)."""
+    from app.services.phase14_forecast_service import get_symbol_history
+    limit = request.args.get('limit', default=100, type=int)
+    res = get_symbol_history(symbol, limit=limit)
+    return jsonify(res), (200 if res.get('success') else 500)
+
+
+@api_bp.route('/forecast-model-health', methods=['GET'])
+def api_phase14_forecast_model_health():
+    """Honest Phase 14 model health & degradation alerts per horizon."""
+    from app.services.phase14_forecast_service import get_model_health_report
+    res = get_model_health_report()
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
 
 
 

@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}Multi-Horizon Forecasts (Phase 14) | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<div style="padding: 18px 22px; max-width: 1460px; margin: 0 auto;">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;">
+        <div>
+            <h1 style="margin:0; font-size:20px; font-weight:700; color:var(--text);">Multi-Horizon Forecasts (Phase 14)</h1>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;" id="p14-subtitle">
+                Loading 30M / 1H / 2H / 3H purged walk-forward snapshot...
+            </div>
+        </div>
+        <span id="p14-mode-badge" style="font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">
+            PRACTICE ONLY · NO LIVE ORDERS
+        </span>
+    </div>
+
+    <!-- Horizon Benchmark Cards -->
+    <div id="p14-horizon-cards" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-bottom:16px;"></div>
+
+    <!-- Filters -->
+    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px; border-radius:10px; background:var(--panel-bg, var(--card-bg)); border:1px solid var(--border); margin-bottom:14px;">
+        <input id="p14-filter-symbol" type="text" placeholder="Filter symbol (e.g. RELIANCE)" style="padding:7px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:12px; min-width:190px;">
+        <select id="p14-filter-horizon" style="padding:7px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:12px;">
+            <option value="">All Horizons (30M/1H/2H/3H)</option>
+            <option value="30M">30M only</option>
+            <option value="1H">1H only</option>
+            <option value="2H">2H only</option>
+            <option value="3H">3H only</option>
+        </select>
+        <select id="p14-filter-direction" style="padding:7px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:12px;">
+            <option value="">All Directions</option>
+            <option value="BULLISH">BULLISH</option>
+            <option value="BEARISH">BEARISH</option>
+            <option value="NEUTRAL">NEUTRAL</option>
+        </select>
+        <button onclick="loadP14Table()" style="padding:7px 14px; border-radius:6px; border:none; background:var(--accent, #3b82f6); color:#fff; font-size:12px; font-weight:600; cursor:pointer;">Apply Filters</button>
+        <span style="margin-left:auto; font-size:11px; color:var(--text-muted);" id="p14-count-label"></span>
+    </div>
+
+    <!-- Forecast Table -->
+    <div style="overflow-x:auto; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
+        <table style="width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums;">
+            <thead>
+                <tr style="border-bottom:1px solid var(--border); text-align:left; color:var(--text-muted); font-size:11px;">
+                    <th style="padding:10px 12px;">Symbol</th>
+                    <th style="padding:10px 12px;">Current Price</th>
+                    <th style="padding:10px 12px;">30M</th>
+                    <th style="padding:10px 12px;">1H</th>
+                    <th style="padding:10px 12px;">2H</th>
+                    <th style="padding:10px 12px;">3H</th>
+                    <th style="padding:10px 12px;">Reliability</th>
+                </tr>
+            </thead>
+            <tbody id="p14-tbody">
+                <tr><td colspan="7" style="padding:18px; text-align:center; color:var(--text-muted);">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div style="margin-top:10px; font-size:11px; color:var(--text-muted);">
+        Note: Confidence scores reflect calibrated directional probability estimates, <strong>not</strong> guaranteed probability of profit. Bullish forecasts never place orders automatically.
+    </div>
+</div>
+
+<script>
+function dirBadge(rec) {
+    if (!rec) return '<span style="color:var(--text-muted);">—</span>';
+    const d = rec.direction || 'NEUTRAL';
+    const color = d === 'BULLISH' ? '#10b981' : (d === 'BEARISH' ? '#ef4444' : '#94a3b8');
+    const chg = (rec.expected_change_percent >= 0 ? '+' : '') + Number(rec.expected_change_percent).toFixed(2) + '%';
+    const conf = (Number(rec.confidence || 0) * 100).toFixed(0) + '%';
+    return `<div style="line-height:1.35;">
+        <span style="font-weight:700; color:${color};">${d}</span>
+        <span style="color:var(--text); margin-left:4px;">₹${Number(rec.predicted_price).toFixed(1)}</span>
+        <div style="font-size:10px; color:var(--text-muted);">${chg} · conf ${conf}</div>
+    </div>`;
+}
+
+async function loadP14Perf() {
+    try {
+        const res = await fetch('/api/forecast-performance');
+        const data = await res.json();
+        const box = document.getElementById('p14-horizon-cards');
+        if (!data.success) {
+            box.innerHTML = `<div style="padding:12px; color:#ef4444;">${data.error || 'Performance unavailable'}</div>`;
+            return;
+        }
+        document.getElementById('p14-subtitle').textContent =
+            `Dataset: ${data.dataset_version} · ${data.trading_days} IST trading days · ${data.feature_count} features · model ${data.model_version}`;
+        const html = ['30M', '1H', '2H', '3H'].map(h => {
+            const info = (data.horizons || {})[h] || {};
+            const sel = info.selected_model || '—';
+            const m = (info.models || {})[sel] || {};
+            const ll = m.direction ? m.direction.log_loss : '—';
+            const cov = m.regression ? (m.regression.interval_coverage_80pct * 100).toFixed(1) + '%' : '—';
+            const beats = info.selected_beats_baseline ? 'Beats baseline' : 'Ties/trails baseline';
+            const bc = info.selected_beats_baseline ? '#10b981' : '#f59e0b';
+            return `<div style="padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-weight:700; font-size:14px; color:var(--text);">${h} Forecast</span>
+                    <span style="font-size:10px; font-weight:700; color:${bc};">${beats}</span>
+                </div>
+                <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Selected: <strong style="color:var(--text);">${sel}</strong></div>
+                <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Log-loss: ${ll} · 80% PI cov: ${cov}</div>
+            </div>`;
+        }).join('');
+        box.innerHTML = html;
+    } catch (e) {
+        document.getElementById('p14-horizon-cards').innerHTML = `<div style="color:#ef4444; font-size:12px;">Error loading performance: ${e}</div>`;
+    }
+}
+
+async function loadP14Table() {
+    const sym = document.getElementById('p14-filter-symbol').value.trim();
+    const hor = document.getElementById('p14-filter-horizon').value;
+    const dir = document.getElementById('p14-filter-direction').value;
+    const q = new URLSearchParams();
+    if (sym) q.set('symbol', sym);
+    if (hor) q.set('horizon', hor);
+    if (dir) q.set('direction', dir);
+    q.set('limit', '60');
+    const tbody = document.getElementById('p14-tbody');
+    try {
+        const res = await fetch('/api/forecasts?' + q.toString());
+        const data = await res.json();
+        if (!data.success || !(data.rows || []).length) {
+            tbody.innerHTML = `<tr><td colspan="7" style="padding:18px; text-align:center; color:var(--text-muted);">${data.error || 'No matching forecasts.'}</td></tr>`;
+            document.getElementById('p14-count-label').textContent = '0 stocks';
+            return;
+        }
+        document.getElementById('p14-count-label').textContent = `${data.total} stocks · ${data.data_quality || 'DELAYED_5M_YAHOO'}`;
+        tbody.innerHTML = data.rows.map(r => {
+            const h = r.horizons || {};
+            return `<tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:9px 12px; font-weight:700; color:var(--text);">${r.symbol}</td>
+                <td style="padding:9px 12px; color:var(--text);">₹${Number(r.current_price || 0).toFixed(2)}</td>
+                <td style="padding:9px 12px;">${dirBadge(h['30M'])}</td>
+                <td style="padding:9px 12px;">${dirBadge(h['1H'])}</td>
+                <td style="padding:9px 12px;">${dirBadge(h['2H'])}</td>
+                <td style="padding:9px 12px;">${dirBadge(h['3H'])}</td>
+                <td style="padding:9px 12px; font-size:11px; color:#f59e0b; font-weight:600;">${r.reliability}</td>
+            </tr>`;
+        }).join('');
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" style="padding:18px; text-align:center; color:#ef4444;">Failed to load forecasts: ${e}</td></tr>`;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadP14Perf();
+    loadP14Table();
+});
+</script>
+{% endblock %}
