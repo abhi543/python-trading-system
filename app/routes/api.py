@@ -1622,6 +1622,29 @@ def post_platform_risk_plan():
         return jsonify({'success': False, 'error': str(e)}), 400
 
 
+@api_bp.route('/platform/execution-plan', methods=['POST'])
+def post_platform_execution_plan():
+    """Phase 11 Execution Intelligence Plan (SIMULATED decision support only, never live broker orders)."""
+    from quant.execution.execution_plan import build_execution_plan
+    body = request.get_json(silent=True) or {}
+    try:
+        res = build_execution_plan(
+            symbol=str(body.get('symbol', 'TCS.NS')),
+            direction=str(body.get('direction', 'LONG')),
+            current_price=float(body.get('current_price', 1000)),
+            proposed_entry=float(body.get('proposed_entry', 1000)),
+            stop_loss=float(body.get('stop_loss', 990)),
+            approved_quantity=int(body.get('approved_quantity', 5)),
+            bar_volume=float(body['bar_volume']) if body.get('bar_volume') not in (None, '') else None,
+            volatility_pct=float(body.get('volatility_pct', 0.004)),
+            volume_confirmed=bool(body.get('volume_confirmed', True)),
+            strategy=str(body.get('strategy', 'LIMIT')),
+        )
+        return jsonify({'success': True, **res})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+
 
 
 

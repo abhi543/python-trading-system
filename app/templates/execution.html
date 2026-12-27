@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Execution Intelligence | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<style>
+    .ex-wrap { display:flex; flex-direction:column; gap:18px; }
+    .ex-banner { padding:12px 16px; border-radius:12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); font-size:12.5px; color:var(--text); }
+    .ex-grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); }
+    .ex-card { background:var(--surface, var(--bg-card)); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .ex-field { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; }
+    .ex-field label { font-size:11.5px; font-weight:600; color:var(--text-muted); }
+    .ex-kpis { display:grid; gap:10px; grid-template-columns:repeat(2, 1fr); }
+    .ex-kpi { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+    .ex-l { font-size:10.5px; text-transform:uppercase; color:var(--text-muted); font-weight:600; }
+    .ex-v { font-size:17px; font-weight:700; font-family:var(--font-mono); margin-top:2px; color:var(--text); }
+    .ex-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+    .ex-table th { text-align:left; padding:9px 10px; font-size:11px; text-transform:uppercase; color:var(--text-muted); border-bottom:1px solid var(--border); }
+    .ex-table td { padding:9px 10px; border-bottom:1px solid var(--border); font-family:var(--font-mono); color:var(--text); }
+    .ex-table tr:last-child td { border-bottom:none; }
+</style>
+
+<div class="ex-wrap">
+    <div>
+        <h1 style="margin:0; font-size:20px; font-weight:800; color:var(--text);">Advanced Execution Intelligence</h1>
+        <div style="font-size:12.5px; color:var(--text-muted);">Entry timing, simulated slippage, liquidity check, Indian cost breakdown &amp; execution strategy comparison.</div>
+    </div>
+
+    <div class="ex-banner">
+        <strong>SIMULATED / DECISION-SUPPORT ONLY.</strong> Yahoo Finance does <strong>not</strong> supply live bid/ask order-book depth. Spread and slippage values below are clearly labeled simulated estimates — zero live broker orders are placed.
+    </div>
+
+    <div class="ex-grid">
+        <div class="ex-card">
+            <div style="font-weight:700; font-size:15px; margin-bottom:12px;">Execution Plan Inputs</div>
+            <div class="ex-field"><label>Symbol</label><input id="ex-sym" class="pro-input" value="TCS.NS"></div>
+            <div class="ex-field"><label>Current Price (₹)</label><input id="ex-cur" class="pro-input" type="number" value="1001" step="0.5"></div>
+            <div class="ex-field"><label>Proposed Entry (₹)</label><input id="ex-ent" class="pro-input" type="number" value="1000" step="0.5"></div>
+            <div class="ex-field"><label>Stop-Loss (₹)</label><input id="ex-sl" class="pro-input" type="number" value="990" step="0.5"></div>
+            <div class="ex-field"><label>Phase 10 Approved Qty</label><input id="ex-qty" class="pro-input" type="number" value="5" step="1"></div>
+            <div class="ex-field"><label>5m Bar Volume (optional)</label><input id="ex-vol" class="pro-input" type="number" value="25000" step="1000"></div>
+            <button type="button" class="pro-btn" style="width:100%; justify-content:center;" onclick="runExecutionPlan()">Evaluate Execution</button>
+        </div>
+
+        <div class="ex-card">
+            <div style="font-weight:700; font-size:15px; margin-bottom:12px;">Execution Assessment</div>
+            <div class="ex-kpis">
+                <div class="ex-kpi"><div class="ex-l">Entry Timing</div><div class="ex-v" id="ex-dec" style="font-size:14px;">--</div></div>
+                <div class="ex-kpi"><div class="ex-l">Execution Score</div><div class="ex-v" id="ex-score">--</div></div>
+                <div class="ex-kpi"><div class="ex-l">Liquidity</div><div class="ex-v" id="ex-liq" style="font-size:13px;">--</div></div>
+                <div class="ex-kpi"><div class="ex-l">Sim. Slippage</div><div class="ex-v" id="ex-slip">--</div></div>
+                <div class="ex-kpi"><div class="ex-l">Buy / Sell Fees</div><div class="ex-v" id="ex-legs" style="font-size:14px;">--</div></div>
+                <div class="ex-kpi"><div class="ex-l">Total Est. Cost</div><div class="ex-v" id="ex-tot">--</div></div>
+            </div>
+            <div id="ex-reason" style="margin-top:10px; font-size:12px; color:var(--text-muted);"></div>
+        </div>
+    </div>
+
+    <div class="ex-card" style="padding:0; overflow:hidden;">
+        <div style="padding:14px 16px; border-bottom:1px solid var(--border); font-weight:700; font-size:15px;">Strategy Comparison (Market vs Limit vs Passive vs Staggered)</div>
+        <div style="overflow-x:auto;">
+            <table class="ex-table">
+                <thead><tr><th>Strategy</th><th>Est. Price</th><th>Miss Risk</th><th>Slippage Profile</th><th>Note</th></tr></thead>
+                <tbody id="ex-comp"><tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text-muted);">Loading...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+async function runExecutionPlan() {
+    const payload = {
+        symbol: document.getElementById('ex-sym').value,
+        direction: 'LONG',
+        current_price: Number(document.getElementById('ex-cur').value),
+        proposed_entry: Number(document.getElementById('ex-ent').value),
+        stop_loss: Number(document.getElementById('ex-sl').value),
+        approved_quantity: Number(document.getElementById('ex-qty').value),
+        bar_volume: document.getElementById('ex-vol').value ? Number(document.getElementById('ex-vol').value) : null
+    };
+    try {
+        const res = await fetch('/api/platform/execution-plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const d = await res.json();
+        document.getElementById('ex-dec').textContent = (d.timing && d.timing.decision) || '--';
+        document.getElementById('ex-score').textContent = d.execution_score ? `${d.execution_score.execution_score} (${d.execution_score.execution_band})` : '--';
+        document.getElementById('ex-liq').textContent = (d.liquidity && d.liquidity.classification) || '--';
+        document.getElementById('ex-slip').textContent = d.slippage ? `${d.slippage.estimated_slippage_pct}% (SIM)` : '--';
+        document.getElementById('ex-legs').textContent = d.costs ? `₹${d.costs.buy_side_rs} / ₹${d.costs.sell_side_rs}` : '--';
+        document.getElementById('ex-tot').textContent = d.costs ? `₹${d.costs.round_trip_total_rs}` : '--';
+        document.getElementById('ex-reason').textContent = (d.timing && d.timing.reason) || '';
+        document.getElementById('ex-comp').innerHTML = (d.strategy_comparison || []).map(s => `<tr>
+            <td style="font-weight:700;">${s.strategy}</td>
+            <td>₹${s.estimated_price}</td>
+            <td>${s.miss_risk}</td>
+            <td>${s.slippage_profile}</td>
+            <td style="font-family:var(--font-sans,Inter,sans-serif); color:var(--text-muted);">${s.note}</td>
+        </tr>`).join('');
+    } catch (e) {
+        document.getElementById('ex-reason').textContent = 'Error computing execution plan.';
+    }
+}
+document.addEventListener('DOMContentLoaded', runExecutionPlan);
+</script>
+{% endblock %}
