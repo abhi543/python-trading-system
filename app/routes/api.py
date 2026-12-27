@@ -2273,6 +2273,81 @@ def api_phase19_health():
     })
 
 
+# ==============================================================================
+# PHASE 20: INTELLIGENT POSITION MANAGEMENT & DYNAMIC EXIT ENGINE (PAPER_SHADOW)
+# ==============================================================================
+
+@api_bp.route('/positions/v2/active', methods=['GET'])
+def api_phase20_active_positions():
+    pos = _load_real_paper_positions()
+    return jsonify({
+        'success': True,
+        'phase': 20,
+        'execution_mode': 'PAPER_SHADOW',
+        'count': len(pos),
+        'positions': pos,
+    })
+
+
+@api_bp.route('/positions/v2/evaluate', methods=['POST'])
+def api_phase20_evaluate():
+    from quant.position_mgmt import position_mgmt_engine
+    body = request.get_json(silent=True) or {}
+    required = ('position_id', 'symbol', 'side', 'entry_price', 'current_price', 'remaining_qty', 'initial_stop_loss', 'current_stop_loss', 'target_price')
+    missing = [k for k in required if k not in body]
+    if missing:
+        return jsonify({'success': False, 'error': f'Missing required fields: {missing}'}), 400
+    res = position_mgmt_engine.evaluate_position(
+        position_id=str(body['position_id']),
+        symbol=str(body['symbol']),
+        side=str(body['side']),
+        entry_price=float(body['entry_price']),
+        current_price=float(body['current_price']),
+        remaining_qty=int(body['remaining_qty']),
+        initial_stop_loss=float(body['initial_stop_loss']),
+        current_stop_loss=float(body['current_stop_loss']),
+        target_price=float(body['target_price']),
+        highest_price=body.get('highest_price'),
+        lowest_price=body.get('lowest_price'),
+        holding_minutes=int(body.get('holding_minutes', 0)),
+        data_age_minutes=float(body.get('data_age_minutes', 0.0)),
+        thesis_reversed=bool(body.get('thesis_reversed', False)),
+        ai_confidence_drop=float(body.get('ai_confidence_drop', 0.0)),
+        regime_label=str(body.get('regime_label', 'NORMAL')),
+        add_qty_approved=bool(body.get('add_qty_approved', False)),
+        risk_veto=bool(body.get('risk_veto', False)),
+        near_market_close=bool(body.get('near_market_close', False)),
+    )
+    return jsonify({'success': True, 'phase': 20, 'decision': res})
+
+
+@api_bp.route('/positions/v2/history', methods=['GET'])
+def api_phase20_history():
+    from quant.position_mgmt import position_mgmt_engine
+    limit = request.args.get('limit', default=50, type=int)
+    logs = position_mgmt_engine.get_audit_log(limit=limit)
+    return jsonify({'success': True, 'phase': 20, 'count': len(logs), 'history': logs})
+
+
+@api_bp.route('/positions/v2/kill-switch', methods=['POST'])
+def api_phase20_kill_switch():
+    from quant.position_mgmt import position_mgmt_engine
+    body = request.get_json(silent=True) or {}
+    return jsonify({'success': True, 'phase': 20, **position_mgmt_engine.set_kill_switch(bool(body.get('active', True)))})
+
+
+@api_bp.route('/positions/v2/health', methods=['GET'])
+def api_phase20_health():
+    from quant.position_mgmt import position_mgmt_engine
+    return jsonify({
+        'success': True,
+        'phase': 20,
+        'execution_mode': 'PAPER_SHADOW',
+        'live_trading_enabled': False,
+        'config': position_mgmt_engine.cfg.to_dict(),
+    })
+
+
 
 
 

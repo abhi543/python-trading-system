@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Position Management (Phase 20) | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<div style="padding:18px 22px; max-width:1460px; margin:0 auto;">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;">
+        <div>
+            <h1 style="margin:0; font-size:20px; font-weight:700; color:var(--text);">Position Management &amp; Dynamic Exits (Phase 20)</h1>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;" id="p20-sub">Loading active positions &amp; percentage-based trailing stop rules...</div>
+        </div>
+        <span style="font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">
+            PAPER SHADOW · NO STOP WIDENING
+        </span>
+    </div>
+
+    <div id="p20-rules" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:16px;"></div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:14px;">
+        <div id="p20-active" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+        <div id="p20-history" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+    </div>
+</div>
+
+<script>
+async function loadP20() {
+    const [hr, ar, jr] = await Promise.all([
+        fetch('/api/positions/v2/health').then(r => r.json()),
+        fetch('/api/positions/v2/active').then(r => r.json()),
+        fetch('/api/positions/v2/history').then(r => r.json()),
+    ]);
+    if (hr.success) {
+        const c = hr.config || {};
+        document.getElementById('p20-sub').textContent =
+            `Mode: ${hr.execution_mode} · Live trading: ${hr.live_trading_enabled ? 'ENABLED' : 'DISABLED'} · Trailing stop: ${c.trailing_stop_distance_pct}%`;
+        document.getElementById('p20-rules').innerHTML = [
+            ['Breakeven Trigger', `+${c.breakeven_activation_pct}%`],
+            ['Trailing Trigger', `+${c.trailing_stop_activation_pct}%`],
+            ['Trailing Distance', `${c.trailing_stop_distance_pct}%`],
+            ['Partial Exit Milestone', `+${c.partial_exit_milestone_pct}% (${(c.partial_exit_fraction*100).toFixed(0)}%)`],
+            ['Max Hold Time', `${c.max_holding_minutes} min`],
+        ].map(([k, v]) => `<div style="padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
+            <div style="font-size:11px; color:var(--text-muted);">${k}</div>
+            <div style="font-size:17px; font-weight:700; color:var(--text); margin-top:4px;">${v}</div>
+        </div>`).join('');
+    }
+    if (ar.success) {
+        const list = ar.positions || [];
+        document.getElementById('p20-active').innerHTML = `
+            <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Active Paper Positions (${list.length})</div>
+            ${list.length ? list.map(p => `<div style="font-size:11px; padding:5px 0; border-bottom:1px solid var(--border);">
+                <strong style="color:var(--text);">${p.symbol} ${p.side}</strong> · qty ${p.qty} · entry ₹${p.entry_price} · SL ₹${p.stop_loss}
+            </div>`).join('') : '<div style="font-size:12px; color:var(--text-muted);">No open paper positions right now.</div>'}
+        `;
+    }
+    if (jr.success) {
+        const h = jr.history || [];
+        document.getElementById('p20-history').innerHTML = `
+            <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Management Decision Audit (${h.length})</div>
+            ${h.length ? h.map(x => `<div style="font-size:11px; padding:5px 0; border-bottom:1px solid var(--border);">
+                <strong style="color:var(--text);">${x.symbol}</strong> · <span style="color:#f59e0b;">${x.decision}</span><br><span style="color:var(--text-muted);">${x.reason}</span>
+            </div>`).join('') : '<div style="font-size:12px; color:var(--text-muted);">No management actions recorded in current serverless session.</div>'}
+        `;
+    }
+}
+document.addEventListener('DOMContentLoaded', loadP20);
+</script>
+{% endblock %}

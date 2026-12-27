@@ -68,6 +68,10 @@ def execution_desk_page():
 def portfolio_page():
     return render_template('portfolio.html')
 
+@views_bp.route('/positions')
+def positions_page():
+    return render_template('positions.html')
+
 @views_bp.route('/debug-env')
 def debug_env():
     if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):
