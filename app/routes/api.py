@@ -2443,6 +2443,67 @@ def api_phase21_health():
     })
 
 
+# ==============================================================================
+# PHASE 22: ADAPTIVE MARKET INTELLIGENCE & MULTI-STRATEGY COORDINATION
+# ==============================================================================
+
+@api_bp.route('/coordination/v2/overview', methods=['GET'])
+def api_phase22_overview():
+    from app.services.phase15_regime_service import load_phase15_snapshot
+    from quant.performance_intel import classify_strategies
+    from quant.strategy_coord import evaluate_no_trade_conditions, score_and_rank_strategies
+
+    p15 = load_phase15_snapshot() or {}
+    mc = p15.get('market_current') or {}
+    regime_label = str(mc.get('regime_label', 'UNCERTAIN'))
+    vol_state = str(mc.get('volatility_state', 'NORMAL_VOLATILITY'))
+    days = int(p15.get('trading_days') or 5)
+
+    perf = classify_strategies(_load_real_closed_trades())
+    ranked = score_and_rank_strategies(regime_label=regime_label, volatility_state=vol_state, perf_by_strategy=perf, trading_days=days)
+    no_trade = evaluate_no_trade_conditions(regime_label=regime_label, volatility_state=vol_state, trading_days=days)
+
+    return jsonify({
+        'success': True,
+        'phase': 22,
+        'mode': 'SHADOW_COORDINATION',
+        'auto_modify_live': False,
+        'risk_engine_final_authority': True,
+        'live_trading_enabled': False,
+        'market_regime': mc,
+        'no_trade': no_trade,
+        'ranked_strategies': ranked,
+        'recent_transitions': (p15.get('market_transitions') or [])[-6:],
+    })
+
+
+@api_bp.route('/coordination/v2/registry', methods=['GET'])
+def api_phase22_registry():
+    from quant.strategy_coord import list_strategies
+    items = list_strategies()
+    return jsonify({'success': True, 'phase': 22, 'count': len(items), 'strategies': items})
+
+
+@api_bp.route('/coordination/v2/coordinate', methods=['POST'])
+def api_phase22_coordinate():
+    from quant.strategy_coord import coordinate_signals
+    body = request.get_json(silent=True) or {}
+    decisions = coordinate_signals(body.get('signals') or [])
+    return jsonify({'success': True, 'phase': 22, 'risk_engine_final_authority': True, 'decisions': decisions})
+
+
+@api_bp.route('/coordination/v2/health', methods=['GET'])
+def api_phase22_health():
+    return jsonify({
+        'success': True,
+        'phase': 22,
+        'mode': 'SHADOW_COORDINATION',
+        'auto_modify_live': False,
+        'risk_engine_final_authority': True,
+        'live_trading_enabled': False,
+    })
+
+
 
 
 
