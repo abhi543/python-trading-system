@@ -1,0 +1,593 @@
+/* ==============================================================================
+   ALPHA AI (/bot) — CLEAN PRO TRADING DESK OVERRIDES
+   Calm, theme-aware UI layer supporting Dark (default) and [data-theme="light"]
+   Uses tokens.css design variables exclusively.
+   ============================================================================== */
+
+/* ------------------------------------------------------------------------------
+   1. HERO CONTAINER (.alpha-clean-hero & .bot-hero / .bot-hero-card)
+   ------------------------------------------------------------------------------ */
+.bot-hero,
+.bot-hero-card,
+.alpha-hero-upgraded,
+.alpha-clean-hero {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-card) !important;
+    box-shadow: var(--shadow-card) !important;
+    color: var(--text) !important;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.alpha-clean-hero {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 1.25rem;
+    flex-wrap: nowrap;
+}
+
+.alpha-clean-hero .alpha-clean-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.alpha-clean-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.alpha-clean-title-row h1,
+.alpha-clean-title-row .bot-title {
+    margin: 0 !important;
+    font-size: 1.25rem !important;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--text) !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.alpha-clean-pills {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.alpha-clean-pills .bot-badge-outline,
+.alpha-clean-pills .streak-status-pill,
+.alpha-clean-pills .alpha-pill {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.2rem 0.55rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    letter-spacing: 0.03em;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+}
+
+.alpha-clean-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+    flex: 0 0 auto;
+}
+
+.alpha-clean-actions .btn-bot-start,
+.alpha-clean-actions .btn-bot-stop {
+    padding: 0.58rem 1rem !important;
+    font-size: 0.8rem !important;
+    border-radius: var(--radius-ctrl) !important;
+    box-shadow: none !important;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+}
+
+.alpha-clean-actions .btn-bot-start {
+    background: var(--profit) !important;
+    color: #07110b !important;
+    border: 1px solid var(--profit) !important;
+}
+
+.alpha-clean-actions .btn-bot-start:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px var(--profit-soft) !important;
+}
+
+.alpha-clean-actions .btn-bot-stop {
+    background: var(--danger) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--danger) !important;
+}
+
+.alpha-clean-actions .btn-bot-stop:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px var(--danger-soft) !important;
+}
+
+.alpha-clean-actions .btn-bot-scan,
+.alpha-clean-actions .btn-sm {
+    padding: 0.55rem 0.85rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text);
+    white-space: nowrap;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.alpha-clean-actions .btn-bot-scan:hover,
+.alpha-clean-actions .btn-sm:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* Calm hero subtitle & hide duplicate schedule pill clutter */
+.bot-hero .bot-subtitle,
+.bot-hero-card .bot-subtitle {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    margin: 0.25rem 0 0;
+}
+
+#alpha-streak-card .schedule-pill {
+    display: none !important;
+}
+
+/* ------------------------------------------------------------------------------
+   2. MORE ACTIONS POPOVER MENU (.alpha-more-menu / .alpha-more-dropdown)
+   ------------------------------------------------------------------------------ */
+.alpha-more-menu {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.alpha-more-menu > button,
+.alpha-more-trigger {
+    padding: 0.55rem 0.8rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.alpha-more-menu > button:hover,
+.alpha-more-trigger:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+}
+
+.alpha-more-dropdown {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 220px;
+    padding: 0.35rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-ctrl);
+    box-shadow: var(--shadow-modal);
+    z-index: 1200;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.alpha-more-menu.open .alpha-more-dropdown,
+.alpha-more-menu.is-open .alpha-more-dropdown,
+.alpha-more-dropdown.open,
+.alpha-more-dropdown.is-open,
+.alpha-more-dropdown.show {
+    display: flex;
+}
+
+.alpha-more-dropdown button,
+.alpha-more-dropdown a {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    border-radius: 6px;
+    border: none !important;
+    background: transparent !important;
+    color: var(--text) !important;
+    font-family: var(--font-ui);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    box-sizing: border-box;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.alpha-more-dropdown button:hover,
+.alpha-more-dropdown a:hover {
+    background: var(--bg-elevated) !important;
+    color: var(--accent) !important;
+}
+
+.alpha-more-dropdown button.is-danger,
+.alpha-more-dropdown a.is-danger,
+.alpha-more-dropdown #bot-square-off-btn,
+.alpha-more-dropdown #bot-stop-both-btn {
+    color: var(--danger) !important;
+}
+
+.alpha-more-dropdown button.is-danger:hover,
+.alpha-more-dropdown a.is-danger:hover,
+.alpha-more-dropdown #bot-square-off-btn:hover,
+.alpha-more-dropdown #bot-stop-both-btn:hover {
+    background: var(--danger-soft) !important;
+    color: var(--danger) !important;
+}
+
+.alpha-more-dropdown .alpha-more-divider {
+    height: 1px;
+    margin: 0.25rem 0.4rem;
+    background: var(--border);
+}
+
+/* ------------------------------------------------------------------------------
+   3. KPI STRIP (.alpha-clean-kpis) — 4 cols desktop, 2 cols tablet/mobile
+   ------------------------------------------------------------------------------ */
+.alpha-clean-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.alpha-clean-kpis > *,
+.alpha-clean-kpi {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 0.85rem 1rem;
+    min-width: 0;
+    box-shadow: var(--shadow-card);
+}
+
+.alpha-clean-kpi-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 0.3rem;
+}
+
+.alpha-clean-kpi-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--text);
+    line-height: 1.2;
+}
+
+/* ------------------------------------------------------------------------------
+   4. COLLAPSIBLE DETAILS (.alpha-clean-details) — Blueprint / Rules / Legacy
+   ------------------------------------------------------------------------------ */
+details.alpha-clean-details {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    margin: 1rem 0;
+    overflow: hidden;
+    box-shadow: var(--shadow-card);
+}
+
+details.alpha-clean-details > summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    padding: 0.8rem 1.1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--text);
+    background: var(--bg-card);
+    transition: background-color 0.15s ease;
+}
+
+details.alpha-clean-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+details.alpha-clean-details > summary:hover {
+    background: var(--bg-elevated);
+}
+
+details.alpha-clean-details > summary::after {
+    content: "\25BE";
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+
+details.alpha-clean-details[open] > summary {
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+}
+
+details.alpha-clean-details[open] > summary::after {
+    transform: rotate(180deg);
+}
+
+details.alpha-clean-details > .alpha-clean-details-body {
+    padding: 1rem 1.1rem;
+    color: var(--text);
+}
+
+/* ------------------------------------------------------------------------------
+   5. CONTRAST FIXES — .bot-hero, .alpha-streak-strip, .sweep-progress-container
+      Eliminates hardcoded dark backgrounds & #fff text on light theme
+   ------------------------------------------------------------------------------ */
+.alpha-streak-strip {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-ctrl);
+    color: var(--text) !important;
+    padding: 0.6rem 0.85rem;
+}
+
+.alpha-streak-strip .streak-label,
+.alpha-streak-strip .streak-count {
+    color: var(--text) !important;
+}
+
+.alpha-streak-strip .streak-status-pill {
+    color: var(--warn);
+}
+
+.alpha-streak-strip .streak-status-pill.ready {
+    color: var(--profit);
+}
+
+.alpha-streak-strip#alpha-brain-card {
+    background: var(--profit-soft) !important;
+    border-color: rgba(34, 197, 94, 0.35) !important;
+}
+
+.sweep-progress-container {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-ctrl) !important;
+    box-shadow: none !important;
+    max-width: 100%;
+    color: var(--text) !important;
+}
+
+.sweep-progress-title {
+    color: var(--text-muted) !important;
+}
+
+.sweep-progress-status {
+    color: var(--text) !important;
+}
+
+.sweep-progress-track {
+    background: var(--border) !important;
+}
+
+.sweep-progress-bar {
+    background: linear-gradient(90deg, var(--accent) 0%, var(--profit) 100%) !important;
+    box-shadow: none !important;
+}
+
+#risk-gauge-box,
+.risk-gauge-container {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-ctrl) !important;
+    color: var(--text) !important;
+}
+
+#risk-gauge-box span,
+#risk-gauge-box strong,
+.risk-gauge-container span,
+.risk-gauge-container strong {
+    color: inherit;
+}
+
+[data-theme="light"] .bot-hero,
+[data-theme="light"] .bot-hero-card,
+[data-theme="light"] .alpha-hero-upgraded,
+[data-theme="light"] .alpha-clean-hero {
+    background: var(--bg-card) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+
+[data-theme="light"] .alpha-streak-strip,
+[data-theme="light"] .sweep-progress-container,
+[data-theme="light"] .risk-gauge-container,
+[data-theme="light"] #risk-gauge-box {
+    background: var(--bg-elevated) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+
+[data-theme="light"] .alpha-streak-strip#alpha-brain-card {
+    background: var(--profit-soft) !important;
+    border-color: rgba(22, 163, 74, 0.35) !important;
+}
+
+[data-theme="light"] .sweep-progress-status,
+[data-theme="light"] .bot-hero .bot-title,
+[data-theme="light"] .bot-hero-card .bot-title,
+[data-theme="light"] .alpha-streak-strip .streak-label,
+[data-theme="light"] .alpha-streak-strip .streak-count,
+[data-theme="light"] #gauge-total-exposure {
+    color: var(--text) !important;
+}
+
+[data-theme="light"] .alpha-clean-hero .bot-badge-outline {
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
+[data-theme="light"] .btn-config-toggle {
+    background: var(--bg-elevated) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--text) !important;
+}
+
+[data-theme="light"] #alpha-more-dropdown,
+[data-theme="light"] .alpha-more-dropdown {
+    background: var(--bg-card);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-modal);
+}
+
+/* Ensure crisp accessible contrast on inline buttons */
+.bot-hero .btn-bot-scan,
+.bot-hero-card .btn-bot-scan {
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
+.bot-hero .btn-bot-scan:hover,
+.bot-hero-card .btn-bot-scan:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* ------------------------------------------------------------------------------
+   6. RESPONSIVE BREAKPOINTS (Tablet & Mobile <= 768px)
+   ------------------------------------------------------------------------------ */
+@media (max-width: 1024px) {
+    .alpha-clean-hero {
+        flex-wrap: wrap;
+    }
+
+    .alpha-clean-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .alpha-clean-hero,
+    .bot-hero-card {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 0.9rem;
+        gap: 0.75rem;
+    }
+
+    .alpha-clean-title-row {
+        justify-content: flex-start;
+    }
+
+    .alpha-clean-actions,
+    .bot-hero-actions {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .alpha-clean-actions > button,
+    .alpha-clean-actions > a,
+    .bot-hero-actions > button {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .alpha-more-menu {
+        flex: 0 0 auto;
+    }
+
+    .alpha-more-dropdown {
+        right: 0;
+        left: auto;
+        min-width: 200px;
+    }
+
+    .alpha-clean-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .alpha-clean-kpis > *,
+    .alpha-clean-kpi {
+        padding: 0.7rem 0.8rem;
+    }
+
+    .alpha-streak-strip {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+
+    .bot-page-container .table-wrapper,
+    .bot-page-container .table-responsive {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .bot-page-container .table-wrapper table,
+    .bot-page-container .table-responsive table {
+        min-width: 640px;
+    }
+
+    details.alpha-clean-details > summary {
+        padding: 0.7rem 0.85rem;
+        font-size: 0.8rem;
+    }
+
+    details.alpha-clean-details > .alpha-clean-details-body {
+        padding: 0.75rem 0.85rem;
+    }
+}

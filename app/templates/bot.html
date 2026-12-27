@@ -3,6 +3,7 @@
 {% block title %}Alpha AI Bot — 30-60m Walk-Forward ML | ALGO-TRADE Pro{% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="/static/css/bot_clean.css">
 <div class="bot-page-container">
 
     <div id="scanner-view-container">
@@ -24,22 +25,57 @@
         </div>
 
         <!-- HERO / BOT CONTROL HEADER -->
-        <div class="bot-hero-card alpha-hero-upgraded">
-            <div class="bot-hero-info">
-                <div class="bot-status-header">
-                    <span class="bot-status-badge status-stopped" id="bot-status-indicator">
-                        <span class="bot-dot"></span>
-                        <span id="bot-status-text">OFFLINE / STOPPED</span>
-                    </span>
-                    <span class="bot-badge-outline alpha-mode-pill"><i class="fa-solid fa-brain"></i> AI FUTURE PREDICTION • 30–60M WALK-FORWARD ML</span>
-                    <span class="bot-badge-outline"><i class="fa-solid fa-bolt"></i> NIFTY 200 / TOP TURNOVER</span>
-                    <span class="bot-badge-outline" style="color: var(--profit); border-color: rgba(34, 197, 94, 0.35);"><i class="fa-solid fa-bolt"></i> 5X NSE LEVERAGE</span>
-                    <span class="bot-badge-outline" id="bot-session-badge"><i class="fa-solid fa-sun" style="color: var(--profit);"></i> AUTO-SCHEDULE: 09:15–15:00 IST</span>
-                    <span class="bot-badge-outline" id="bot-interval-badge"><i class="fa-solid fa-clock"></i> CYCLE: 60s (1m)</span>
+        <div class="bot-hero-card alpha-hero-upgraded alpha-clean-hero">
+            <div class="alpha-clean-title-row">
+                <div class="alpha-clean-title-group">
+                    <div class="alpha-clean-heading">
+                        <h1 class="bot-title"><i class="fa-solid fa-microchip" style="color: var(--profit);"></i> Alpha AI</h1>
+                        <div class="alpha-clean-pills">
+                            <span class="bot-status-badge status-stopped" id="bot-status-indicator">
+                                <span class="bot-dot"></span>
+                                <span id="bot-status-text">OFFLINE / STOPPED</span>
+                            </span>
+                            <span class="bot-badge-outline alpha-mode-pill"><i class="fa-solid fa-shield-halved"></i> PAPER ONLY</span>
+                            <span class="bot-badge-outline" id="bot-session-badge"><i class="fa-solid fa-sun" style="color: var(--profit);"></i> AUTO-SCHEDULE: 09:15–15:00 IST</span>
+                            <span class="bot-badge-outline" id="bot-interval-badge"><i class="fa-solid fa-clock"></i> CYCLE: 60s (1m)</span>
+                        </div>
+                    </div>
                 </div>
-                <h1 class="bot-title"><i class="fa-solid fa-microchip" style="color: var(--profit);"></i> Alpha AI — Walk-Forward ML Trading Engine</h1>
-                <p class="bot-subtitle">Autonomous 30–60m Ridge-Regularized Walk-Forward ML predictor across NIFTY 200 &amp; Top Turnover equities with strict risk-reward &amp; 09:15–15:00 IST auto-schedule.</p>
 
+                <div class="bot-hero-actions alpha-clean-actions">
+                    <button id="bot-primary-btn" class="btn-bot-start" onclick="toggleBot()">
+                        <i class="fa-solid fa-play"></i> START NIFTY BOT
+                    </button>
+                    <button type="button" class="btn-sm btn-outline" id="btn-run-brain-cycle" onclick="runBrainTradeCycle()" style="border-color: rgba(16, 185, 129, 0.5); color: #10b981; font-weight: 700;">
+                        <i class="fa-solid fa-bolt"></i> Run Brain Cycle
+                    </button>
+                    <div class="alpha-more-menu" id="alpha-more-menu">
+                        <button type="button" class="btn-bot-scan alpha-more-toggle" id="alpha-more-toggle" onclick="toggleAlphaMoreMenu(event)" aria-expanded="false" aria-controls="alpha-more-dropdown">
+                            <i class="fa-solid fa-ellipsis"></i> More &#9662;
+                        </button>
+                        <div class="alpha-more-dropdown" id="alpha-more-dropdown" role="menu">
+                            <button id="bot-scan-btn" class="alpha-more-item" onclick="tickBotNow(); closeAlphaMoreMenu();">
+                                <i class="fa-solid fa-arrows-rotate"></i> Scan Basket Now
+                            </button>
+                            <a href="/api/bot/daily-report/excel" id="btn-export-daily-excel" class="alpha-more-item" title="Download Alpha AI Daily Excel Report (.xlsx) with 5-day streak &amp; learning stats">
+                                <i class="fa-solid fa-file-excel" style="color: var(--profit);"></i> Download Excel (.xlsx)
+                            </a>
+                            <div class="alpha-more-divider"></div>
+                            <button id="bot-square-off-btn" class="alpha-more-item alpha-more-warn" onclick="manualSquareOffAll(); closeAlphaMoreMenu();" title="Immediately close and liquidate all open positions at live market prices">
+                                <i class="fa-solid fa-person-running"></i> Exit All Positions (<span id="hero-holdings-count">0</span>)
+                            </button>
+                            <button id="bot-reset-restart-btn" class="alpha-more-item alpha-more-purple" onclick="resetAndRestartBot(); closeAlphaMoreMenu();" title="Square off all positions, reset desk to ₹20,000 and restart bot">
+                                <i class="fa-solid fa-rotate-left"></i> Reset &amp; Restart (₹20k)
+                            </button>
+                            <button id="bot-stop-both-btn" class="alpha-more-item alpha-more-danger" onclick="globalStopBothBots(); closeAlphaMoreMenu();" title="Emergency Kill Switch: Halt Alpha AI Bot immediately">
+                                <i class="fa-solid fa-power-off"></i> Halt Alpha AI
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bot-hero-info">
                 <!-- CONNECTED QUANT BRAIN (PHASES 4-12) STATUS STRIP -->
                 <div class="alpha-streak-strip" id="alpha-brain-card" style="border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.06);">
                     <div class="streak-left" style="flex-wrap: wrap;">
@@ -48,14 +84,9 @@
                         <span class="streak-status-pill tabular-nums" id="brain-meta-pill">Paper Only · Zero Live Orders</span>
                         <span style="font-size: 12px; color: var(--text-muted);" id="brain-summary-text">Loading Brain status...</span>
                     </div>
-                    <div class="streak-right">
-                        <button type="button" class="btn-sm btn-outline" id="btn-run-brain-cycle" onclick="runBrainTradeCycle()" style="border-color: rgba(16, 185, 129, 0.5); color: #10b981; font-weight: 700;">
-                            <i class="fa-solid fa-bolt"></i> Run Brain Cycle
-                        </button>
-                    </div>
                 </div>
 
-                <!-- 5-DAY PROFIT STREAK & EXCEL REPORT STRIP -->
+                <!-- 5-DAY PROFIT STREAK STRIP -->
                 <div class="alpha-streak-strip" id="alpha-streak-card">
                     <div class="streak-left">
                         <span class="streak-label"><i class="fa-solid fa-fire" style="color: var(--warn);"></i> 5-DAY PROFIT STREAK</span>
@@ -70,12 +101,6 @@
                         <span class="streak-status-pill" id="alpha-streak-ready-badge">Building Streak</span>
                         <span class="streak-status-pill tabular-nums" id="ai-learning-pill" title="Verified AI prediction accuracy">AI Learned: 0 logged</span>
                     </div>
-                    <div class="streak-right">
-                        <span class="schedule-pill"><i class="fa-regular fa-clock"></i> Auto-Schedule: 09:15–15:00 IST</span>
-                        <a href="/api/bot/daily-report/excel" id="btn-export-daily-excel" class="btn-excel-report" title="Download Alpha AI Daily Excel Report (.xlsx) with 5-day streak &amp; learning stats">
-                            <i class="fa-solid fa-file-excel"></i> Daily Excel Report (.xlsx)
-                        </a>
-                    </div>
                 </div>
 
                 <!-- 1-MINUTE LIVE SWEEP PROGRESS BAR -->
@@ -87,17 +112,18 @@
                     <div class="sweep-progress-track">
                         <div class="sweep-progress-bar" id="sweep-progress-fill" style="width: 0%;"></div>
                     </div>
+                </div>
 
                 <!-- LIVE RISK & MARGIN UTILIZATION GAUGE -->
-                <div class="risk-gauge-container" id="risk-gauge-box" style="margin-top: 0.85rem; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 0.75rem 1rem;">
+                <div class="risk-gauge-container" id="risk-gauge-box" style="margin-top: 0.85rem; border-radius: 8px; padding: 0.75rem 1rem;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.5rem;">
-                        <span style="font-size: 0.76rem; font-weight: 700; color: #cbd5e1; letter-spacing: 0.5px; display: inline-flex; align-items: center; gap: 6px;">
+                        <span style="font-size: 0.76rem; font-weight: 700; letter-spacing: 0.5px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-shield-halved" style="color: #38bdf8;"></i> RISK &amp; MARGIN UTILIZATION GAUGE
                         </span>
                         <div style="display: flex; align-items: center; gap: 0.75rem; font-size: 0.72rem; flex-wrap: wrap;">
                             <span style="color: var(--text-muted);">Max Downside: <strong id="gauge-max-risk" style="color: #f87171;">-₹0.00 (-0.00%)</strong></span>
                             <span style="color: var(--text-muted);">|</span>
-                            <span style="color: var(--text-muted);">Exposure: <strong id="gauge-total-exposure" style="color: #e2e8f0;">₹0.00</strong></span>
+                            <span style="color: var(--text-muted);">Exposure: <strong id="gauge-total-exposure">₹0.00</strong></span>
                             <span style="color: var(--text-muted);">|</span>
                             <span style="color: var(--text-muted);">Shielded: <strong id="gauge-shielded-count" style="color: #00f090;">0 / 0</strong></span>
                         </div>
@@ -110,25 +136,6 @@
                         <span id="gauge-margin-status" style="color: #00f090; font-weight: 700;">HEALTHY BUFFER</span>
                     </div>
                 </div>
-                </div>
-            </div>
-
-            <div class="bot-hero-actions">
-                <button id="bot-primary-btn" class="btn-bot-start" onclick="toggleBot()">
-                    <i class="fa-solid fa-play"></i> START NIFTY BOT
-                </button>
-                <button id="bot-scan-btn" class="btn-bot-scan" onclick="tickBotNow()">
-                    <i class="fa-solid fa-arrows-rotate"></i> SCAN BASKET NOW
-                </button>
-                <button id="bot-square-off-btn" class="btn-bot-scan" style="border-color: rgba(255, 75, 75, 0.5); color: #ff7575; font-weight: 700;" onclick="manualSquareOffAll()" title="Immediately close and liquidate all open positions at live market prices">
-                    <i class="fa-solid fa-person-running"></i> EXIT ALL POSITIONS (<span id="hero-holdings-count">0</span>)
-                </button>
-                <button id="bot-reset-restart-btn" class="btn-bot-scan" style="border-color: rgba(167, 139, 250, 0.5); color: #c4b5fd; font-weight: 700;" onclick="resetAndRestartBot()" title="Square off all positions, reset desk to ₹20,000 and restart bot">
-                    <i class="fa-solid fa-arrows-rotate"></i> RESET &amp; RESTART BOT
-                </button>
-                <button id="bot-stop-both-btn" class="btn-bot-scan" style="border-color: rgba(239, 68, 68, 0.55); background: var(--loss-soft); color: var(--loss); font-weight: 800;" onclick="globalStopBothBots()" title="Emergency Kill Switch: Halt Alpha AI Bot immediately">
-                    <i class="fa-solid fa-power-off"></i> HALT ALPHA AI
-                </button>
             </div>
         </div>
 
@@ -893,11 +900,9 @@
                     </div>
                 </div>
 
-                <!-- STRATEGY BLUEPRINT & RULES -->
-                <div class="bot-section-card" style="margin-top: 1.5rem;">
-                    <div class="section-card-header">
-                        <h3><i class="fa-solid fa-book-bookmark" style="color: #ffd166;"></i> Strategy Blueprint & Rules</h3>
-                    </div>
+                <!-- STRATEGY BLUEPRINT & RULES (COLLAPSED BY DEFAULT) -->
+                <details class="alpha-clean-details" style="margin-top: 1.5rem;">
+                    <summary><i class="fa-solid fa-book-bookmark" style="color: #ffd166;"></i> Strategy Blueprint &amp; Rules</summary>
                     <div class="rules-body">
                         <div class="rule-item">
                             <div class="rule-icon"><i class="fa-solid fa-brain" style="color: var(--accent);"></i></div>
@@ -939,7 +944,7 @@
                             </div>
                         </div>
                     </div>
-                </div>
+                </details>
 
             </div>
 
@@ -5369,5 +5374,27 @@
     }
 
     loadBrainStatus();
+    function toggleAlphaMoreMenu(event) {
+        if (event) event.stopPropagation();
+        const menu = document.getElementById('alpha-more-menu');
+        const btn = document.getElementById('alpha-more-toggle');
+        if (!menu || !btn) return;
+        const isOpen = menu.classList.toggle('is-open');
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    }
+
+    function closeAlphaMoreMenu() {
+        const menu = document.getElementById('alpha-more-menu');
+        const btn = document.getElementById('alpha-more-toggle');
+        if (menu) menu.classList.remove('is-open');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    document.addEventListener('click', (e) => {
+        const menu = document.getElementById('alpha-more-menu');
+        if (menu && !menu.contains(e.target)) {
+            closeAlphaMoreMenu();
+        }
+    });
 </script>
 {% endblock %}
