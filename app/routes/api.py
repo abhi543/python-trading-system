@@ -1645,6 +1645,58 @@ def post_platform_execution_plan():
         return jsonify({'success': False, 'error': str(e)}), 400
 
 
+@api_bp.route('/platform/strategy', methods=['GET'])
+def get_platform_strategy():
+    """Lightweight Neon-backed Phase 12 Strategy Intelligence overview (honest OOS metrics)."""
+    from app.models.intelligence_models import EnsembleEvaluationResultRow, MarketRegimeHistoryRow
+    from app.models.ml_models import ModelRegistryRow
+    from app.models.accountability_models import PaperTradeRecordRow
+    from quant.strategy.adaptive_selector import recommend_strategy_for_regime
+    from quant.strategy.metrics import evaluate_strategy_metrics
+    try:
+        reg = MarketRegimeHistoryRow.query.order_by(MarketRegimeHistoryRow.timestamp_utc.desc()).first()
+        regime_name = reg.regime if reg else 'UNCERTAIN'
+        models = ModelRegistryRow.query.all()
+        trading_days = max([int((m.params_json or {}).get('trading_days') or 0) for m in models] or [0])
+
+        paper_rows = PaperTradeRecordRow.query.all()
+        paper_metrics = evaluate_strategy_metrics([float(r.net_pnl) for r in paper_rows])
+
+        ens_evals = EnsembleEvaluationResultRow.query.order_by(EnsembleEvaluationResultRow.horizon.asc()).all()
+        leaderboard = []
+        for e in ens_evals:
+            m = e.metrics_json or {}
+            dm = m.get('direction') or {}
+            ex = m.get('expectancy') or {}
+            qm = m.get('quantiles') or {}
+            leaderboard.append({
+                'name': f"{e.horizon} · {e.strategy_name}",
+                'horizon': e.horizon,
+                'strategy': e.strategy_name,
+                'status': 'VALIDATION',
+                'accuracy': dm.get('accuracy'),
+                'log_loss': dm.get('log_loss'),
+                'coverage': qm.get('q10_q90_coverage'),
+                'signals': ex.get('eligible_signals', 0),
+                'net_expectancy_pct': ex.get('net_expectancy_pct', 0.0),
+                'total_trades': ex.get('eligible_signals', 0),
+                'net_profit': ex.get('net_expectancy_pct', 0.0),
+            })
+
+        rec = recommend_strategy_for_regime(regime_name, leaderboard, min_trades=30)
+        return jsonify({
+            'success': True,
+            'regime': regime_name,
+            'trading_days': trading_days,
+            'recommendation': rec,
+            'paper_metrics': paper_metrics,
+            'leaderboard': leaderboard,
+            'auto_promote': False,
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)[:200], 'leaderboard': []}), 500
+
+
 
 
 
