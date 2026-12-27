@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Market Regime Intelligence (Phase 15) | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<div style="padding:18px 22px; max-width:1460px; margin:0 auto;">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;">
+        <div>
+            <h1 style="margin:0; font-size:20px; font-weight:700; color:var(--text);">Adaptive Market Regime Intelligence (Phase 15)</h1>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;" id="p15-subtitle">Loading market regime &amp; Nifty 50 heatmap...</div>
+        </div>
+        <span style="font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">
+            PRACTICE ONLY · NO RISK OVERRIDE
+        </span>
+    </div>
+
+    <!-- Market Overview & Strategy Compatibility -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; margin-bottom:16px;">
+        <div id="p15-market-card" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+        <div id="p15-compat-card" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+    </div>
+
+    <!-- Filters -->
+    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg)); margin-bottom:14px;">
+        <select id="p15-filter-regime" style="padding:7px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:12px;">
+            <option value="">All Trend Regimes</option>
+            <option value="BULLISH">Bullish</option>
+            <option value="BEARISH">Bearish</option>
+            <option value="SIDEWAYS">Sideways</option>
+            <option value="TRANSITION">Transition / Uncertain</option>
+        </select>
+        <select id="p15-filter-vol" style="padding:7px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:12px;">
+            <option value="">All Volatility States</option>
+            <option value="HIGH_VOLATILITY">High Volatility</option>
+            <option value="NORMAL_VOLATILITY">Normal Volatility</option>
+            <option value="LOW_VOLATILITY">Low Volatility</option>
+        </select>
+        <button onclick="loadP15Overview()" style="padding:7px 14px; border-radius:6px; border:none; background:var(--accent, #3b82f6); color:#fff; font-size:12px; font-weight:600; cursor:pointer;">Filter Heatmap</button>
+        <span style="margin-left:auto; font-size:11px; color:var(--text-muted);" id="p15-count"></span>
+    </div>
+
+    <!-- Nifty 50 Regime Heatmap Grid -->
+    <div id="p15-heatmap" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(195px, 1fr)); gap:10px; margin-bottom:18px;"></div>
+
+    <!-- Recent Market Transitions & Observed 1H by Regime -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px;">
+        <div id="p15-transitions-card" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+        <div id="p15-obs-card" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+    </div>
+</div>
+
+<script>
+function regColor(label) {
+    if (!label) return '#94a3b8';
+    if (label.includes('BULLISH')) return '#10b981';
+    if (label.includes('BEARISH')) return '#ef4444';
+    if (label.includes('SIDEWAYS')) return '#94a3b8';
+    return '#f59e0b';
+}
+
+async function loadP15Overview() {
+    const rf = document.getElementById('p15-filter-regime').value;
+    const vf = document.getElementById('p15-filter-vol').value;
+    const q = new URLSearchParams();
+    if (rf) q.set('regime', rf);
+    if (vf) q.set('volatility', vf);
+    const res = await fetch('/api/regime/market-overview?' + q.toString());
+    const data = await res.json();
+    if (!data.success) return;
+
+    document.getElementById('p15-subtitle').textContent =
+        `Classifier: ${data.classifier_version} · ${data.trading_days} IST trading days · last bar: ${data.last_data_timestamp_utc}`;
+    const mc = data.market_current || {};
+    const c = regColor(mc.regime_label);
+    document.getElementById('p15-market-card').innerHTML = `
+        <div style="font-size:11px; color:var(--text-muted); font-weight:600;">NIFTY 50 MARKET REGIME</div>
+        <div style="font-size:20px; font-weight:800; color:${c}; margin:4px 0;">${mc.regime_label || 'UNCERTAIN'}</div>
+        <div style="font-size:12px; color:var(--text);">Coexisting: <strong>${(mc.coexisting_regimes || []).join(', ')}</strong></div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Trend strength: ${mc.trend_strength}% · Confidence: ${((mc.confidence || 0)*100).toFixed(0)}% · Momentum: ${mc.momentum_state}</div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:6px;">Evidence: ${(mc.supporting_evidence || []).slice(0,3).join(' · ') || '—'}</div>
+    `;
+
+    document.getElementById('p15-count').textContent = `${data.total_stocks} stocks shown`;
+    document.getElementById('p15-heatmap').innerHTML = (data.stocks || []).map(s => {
+        const sc = regColor(s.regime_label);
+        const mtf = (s.mtf_alignment || {}).alignment || '—';
+        const p14 = s.phase14_directions || {};
+        return `<div style="padding:10px 12px; border-radius:8px; border:1px solid ${sc}55; background:${sc}12;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-weight:700; font-size:12px; color:var(--text);">${s.symbol}</span>
+                <span style="font-size:10px; font-weight:700; color:${sc};">${((s.confidence||0)*100).toFixed(0)}%</span>
+            </div>
+            <div style="font-size:11px; font-weight:700; color:${sc}; margin-top:3px;">${s.regime_label}</div>
+            <div style="font-size:10px; color:var(--text-muted); margin-top:2px;">${s.volatility_state} · MTF: ${mtf}</div>
+            <div style="font-size:10px; color:var(--text-muted); margin-top:2px;">P14 1H: ${p14['1H'] || '—'} · 3H: ${p14['3H'] || '—'}</div>
+        </div>`;
+    }).join('');
+
+    const trs = (data.market_transitions || []).slice(-6).reverse();
+    document.getElementById('p15-transitions-card').innerHTML = `
+        <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Recent Market Regime Transitions</div>
+        ${trs.length ? trs.map(t => `<div style="font-size:11px; padding:4px 0; border-bottom:1px solid var(--border); color:var(--text-muted);">
+            <strong style="color:var(--text);">${t.from_state} → ${t.to_state}</strong> (${t.event_type})<br>${t.timestamp_utc || ''}
+        </div>`).join('') : '<div style="font-size:11px; color:var(--text-muted);">No confirmed transitions in window.</div>'}
+    `;
+
+    const obs = data.observed_1h_by_regime || {};
+    document.getElementById('p15-obs-card').innerHTML = `
+        <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Observed Forward 1H Return by Regime (Practice)</div>
+        ${Object.keys(obs).map(k => `<div style="display:flex; justify-content:space-between; font-size:11px; padding:4px 0; border-bottom:1px solid var(--border);">
+            <span style="color:${regColor(k)}; font-weight:600;">${k}</span>
+            <span style="color:var(--text-muted);">n=${obs[k].sample_count} · mean ${obs[k].mean_fwd_1h_return_pct}% · +rate ${obs[k].positive_rate_pct}%</span>
+        </div>`).join('')}
+    `;
+}
+
+async function loadP15Compat() {
+    const res = await fetch('/api/regime/strategy-compatibility');
+    const data = await res.json();
+    if (!data.success) return;
+    const c = data.compatibility || {};
+    const rows = c.strategies || {};
+    document.getElementById('p15-compat-card').innerHTML = `
+        <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">EXISTING STRATEGY COMPATIBILITY (NO NEW STRATEGIES)</div>
+        ${Object.keys(rows).map(k => {
+            const st = rows[k].status;
+            const col = st === 'ELIGIBLE' ? '#10b981' : (st === 'BLOCKED' ? '#ef4444' : '#f59e0b');
+            return `<div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
+                <span style="color:var(--text); font-weight:600;">${k}</span>
+                <span style="color:${col}; font-weight:700;">${st}</span>
+            </div>`;
+        }).join('')}
+        <div style="font-size:10px; color:var(--text-muted); margin-top:6px;">${c.volatility_guidance || ''}</div>
+    `;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadP15Overview();
+    loadP15Compat();
+});
+</script>
+{% endblock %}

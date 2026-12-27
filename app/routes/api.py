@@ -1875,6 +1875,55 @@ def api_phase14_forecast_model_health():
     return jsonify(res), (200 if res.get('success') else 404)
 
 
+# ==============================================================================
+# PHASE 15: ADAPTIVE MARKET REGIME INTELLIGENCE ENGINE
+# ==============================================================================
+
+@api_bp.route('/regime/current', methods=['GET'])
+def api_phase15_regime_current():
+    from app.services.phase15_regime_service import get_current_regime
+    res = get_current_regime()
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/regime/market-overview', methods=['GET'])
+def api_phase15_regime_overview():
+    from app.services.phase15_regime_service import get_market_overview
+    res = get_market_overview(
+        regime_filter=request.args.get('regime'),
+        vol_filter=request.args.get('volatility'),
+    )
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/regime/strategy-compatibility', methods=['GET'])
+def api_phase15_regime_compat():
+    from app.services.phase15_regime_service import get_strategy_compatibility
+    res = get_strategy_compatibility()
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/regime/model-health', methods=['GET'])
+def api_phase15_regime_health():
+    from app.services.phase15_regime_service import get_regime_model_health
+    res = get_regime_model_health()
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/regime/history/<symbol>', methods=['GET'])
+def api_phase15_regime_history(symbol):
+    from app.services.phase15_regime_service import get_symbol_regime_history
+    res = get_symbol_regime_history(symbol)
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/regime/<symbol>', methods=['GET'])
+def api_phase15_regime_symbol(symbol):
+    from app.services.phase15_regime_service import get_symbol_regime
+    res = get_symbol_regime(symbol)
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
 
 
 
