@@ -1455,6 +1455,69 @@ def get_platform_data_health():
         return jsonify({"success": False, "database": "ERROR", "error": str(e)[:200]}), 500
 
 
+@api_bp.route('/platform/adaptive', methods=['GET'])
+def get_platform_adaptive():
+    """Lightweight read-only Phase 8 Adaptive Intelligence summary from Neon PostgreSQL."""
+    from sqlalchemy import func
+    from app.models.ml_models import ModelRegistryRow, ModelPredictionRow, PredictionOutcomeRow
+    from app.models.intelligence_models import MarketRegimeHistoryRow, ModelHealthHistoryRow, OpportunityRankingRow
+    from app.models.accountability_models import ModelDriftEventRow, RetrainingRequestRow
+    from quant.adaptive.quality_gate import evaluate_quality_gate
+    try:
+        reg = MarketRegimeHistoryRow.query.order_by(MarketRegimeHistoryRow.timestamp_utc.desc()).first()
+        models = ModelRegistryRow.query.order_by(ModelRegistryRow.horizon.asc()).all()
+        trading_days = max([int((m.params_json or {}).get('trading_days') or 0) for m in models] or [0])
+        hl = ModelHealthHistoryRow.query.order_by(ModelHealthHistoryRow.checked_at.desc()).limit(3).all()
+        drift_cnt = db.session.query(func.count(ModelDriftEventRow.id)).scalar() or 0
+        retrain_cnt = db.session.query(func.count(RetrainingRequestRow.id)).scalar() or 0
+        outcomes_cnt = db.session.query(func.count(PredictionOutcomeRow.prediction_id)).scalar() or 0
+        preds_cnt = db.session.query(func.count(ModelPredictionRow.id)).scalar() or 0
+
+        opps = OpportunityRankingRow.query.filter_by(horizon='1h').order_by(
+            OpportunityRankingRow.timestamp_utc.desc(), OpportunityRankingRow.rank.asc()
+        ).limit(50).all()
+
+        gate_counts = {'HIGH_QUALITY': 0, 'MODERATE_QUALITY': 0, 'LOW_QUALITY': 0, 'NO_TRADE': 0, 'INSUFFICIENT_DATA': 0}
+        health_status = hl[0].status if hl else 'INSUFFICIENT_DATA'
+        sample_gates = []
+        for o in opps:
+            g = evaluate_quality_gate(
+                calibrated_conf=max(float(o.prob_up), float(o.prob_down)),
+                agreement_score=float(o.agreement_score),
+                quality_score=float(o.quality_score),
+                net_return_est_pct=float(o.net_return_est_pct),
+                trading_days_history=trading_days,
+                health_status=health_status,
+            )
+            gate_counts[g['gate_status']] = gate_counts.get(g['gate_status'], 0) + 1
+            if len(sample_gates) < 15:
+                sample_gates.append({
+                    'symbol': o.symbol.replace('.NS', ''),
+                    'gate_status': g['gate_status'],
+                    'reason': g['reasons'][0] if g['reasons'] else '',
+                    'quality_score': round(float(o.quality_score), 1),
+                    'agreement_pct': round(float(o.agreement_score) * 100.0, 0),
+                })
+
+        return jsonify({
+            'success': True,
+            'trading_days': trading_days,
+            'regime': {'regime': reg.regime if reg else 'UNCERTAIN', 'confidence': round(float(reg.confidence), 3) if reg else 0.0, 'reason': reg.reason if reg else 'Waiting'},
+            'model_health_status': health_status,
+            'recommended_threshold': 0.55,
+            'threshold_status': 'INSUFFICIENT_DATA_RETAINED_DEFAULT' if trading_days < 20 else 'REVIEW_READY',
+            'drift_alerts': int(drift_cnt),
+            'retraining_requests': int(retrain_cnt),
+            'predictions_total': int(preds_cnt),
+            'outcomes_verified': int(outcomes_cnt),
+            'auto_promote': False,
+            'gate_counts_1h': gate_counts,
+            'sample_gates': sample_gates,
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)[:200]}), 500
+
+
 
 
 

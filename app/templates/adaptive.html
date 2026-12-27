@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Adaptive AI | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<style>
+    .ad-wrap { display:flex; flex-direction:column; gap:18px; }
+    .ad-kpis { display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); }
+    .ad-card { background:var(--surface, var(--bg-card)); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+    .ad-label { font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:600; }
+    .ad-val { font-size:20px; font-weight:700; font-family:var(--font-mono); margin-top:4px; color:var(--text); }
+    .ad-sub { font-size:11.5px; color:var(--text-muted); margin-top:2px; }
+    .ad-tcard { background:var(--surface, var(--bg-card)); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+    .ad-head { padding:14px 16px; border-bottom:1px solid var(--border); font-weight:700; font-size:15px; }
+    .ad-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+    .ad-table th { text-align:left; padding:10px 12px; font-size:11px; text-transform:uppercase; color:var(--text-muted); border-bottom:1px solid var(--border); }
+    .ad-table td { padding:10px 12px; border-bottom:1px solid var(--border); font-family:var(--font-mono); color:var(--text); }
+    .ad-table tr:last-child td { border-bottom:none; }
+    .ad-badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(245,158,11,0.16); color:#f59e0b; font-family:var(--font-sans,Inter,sans-serif); }
+</style>
+
+<div class="ad-wrap">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+            <h1 style="margin:0; font-size:20px; font-weight:800; color:var(--text);">Adaptive Intelligence Center</h1>
+            <div style="font-size:12.5px; color:var(--text-muted);">Phase 8: Drift monitoring, adaptive thresholds, 5-state quality gate &amp; champion/challenger safety.</div>
+        </div>
+        <button type="button" class="pro-btn" onclick="loadAdaptive()">
+            <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i>
+            <span>Refresh</span>
+        </button>
+    </div>
+
+    <div class="ad-kpis">
+        <div class="ad-card"><div class="ad-label">Trading Days</div><div class="ad-val" id="ad-days">--</div><div class="ad-sub">Min 20 days for quality gate</div></div>
+        <div class="ad-card"><div class="ad-label">Market Regime</div><div class="ad-val" style="font-size:16px;" id="ad-regime">--</div><div class="ad-sub" id="ad-reg-sub">--</div></div>
+        <div class="ad-card"><div class="ad-label">Active Threshold</div><div class="ad-val" id="ad-thresh">--</div><div class="ad-sub" id="ad-th-sub">Default retained</div></div>
+        <div class="ad-card"><div class="ad-label">Drift / Retrain</div><div class="ad-val" id="ad-drift">--</div><div class="ad-sub">Auto-Promote: OFF (Safe)</div></div>
+        <div class="ad-card"><div class="ad-label">Verified Outcomes</div><div class="ad-val" id="ad-out">--</div><div class="ad-sub" id="ad-preds">of -- predictions</div></div>
+    </div>
+
+    <div class="ad-tcard">
+        <div class="ad-head">5-State Prediction Quality Gate (Top 15 Nifty 50, 1h)</div>
+        <div style="overflow-x:auto;">
+            <table class="ad-table">
+                <thead><tr><th>Stock</th><th>Gate Status</th><th>Quality (0-100)</th><th>Agreement</th><th>Reason</th></tr></thead>
+                <tbody id="ad-body"><tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text-muted);">Loading adaptive intelligence...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadAdaptive() {
+    try {
+        const res = await fetch('/api/platform/adaptive');
+        const d = await res.json();
+        document.getElementById('ad-days').textContent = (d.trading_days || 0) + ' days';
+        document.getElementById('ad-regime').textContent = ((d.regime && d.regime.regime) || 'UNCERTAIN').replace('_', ' ');
+        document.getElementById('ad-reg-sub').textContent = (d.regime && d.regime.reason) || '';
+        document.getElementById('ad-thresh').textContent = ((d.recommended_threshold || 0.55) * 100).toFixed(0) + '%';
+        document.getElementById('ad-th-sub').textContent = d.threshold_status === 'INSUFFICIENT_DATA_RETAINED_DEFAULT' ? 'Low data — kept 55% default' : d.threshold_status;
+        document.getElementById('ad-drift').textContent = `${d.drift_alerts || 0} / ${d.retraining_requests || 0}`;
+        document.getElementById('ad-out').textContent = d.outcomes_verified || 0;
+        document.getElementById('ad-preds').textContent = `of ${d.predictions_total || 0} predictions`;
+
+        const tb = document.getElementById('ad-body');
+        if (!d.sample_gates || !d.sample_gates.length) {
+            tb.innerHTML = '<tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text-muted);">No quality gate rows yet.</td></tr>';
+        } else {
+            tb.innerHTML = d.sample_gates.map(g => `<tr>
+                <td style="font-weight:700;">${g.symbol}</td>
+                <td><span class="ad-badge">${g.gate_status}</span></td>
+                <td>${Number(g.quality_score).toFixed(1)}</td>
+                <td>${Number(g.agreement_pct).toFixed(0)}%</td>
+                <td style="font-family:var(--font-sans,Inter,sans-serif); color:var(--text-muted);">${g.reason}</td>
+            </tr>`).join('');
+        }
+        if (window.lucide) lucide.createIcons();
+    } catch (e) {
+        document.getElementById('ad-body').innerHTML = '<tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text-muted);">Could not load adaptive intelligence.</td></tr>';
+    }
+}
+document.addEventListener('DOMContentLoaded', loadAdaptive);
+</script>
+{% endblock %}
