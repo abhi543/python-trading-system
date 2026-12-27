@@ -1761,6 +1761,58 @@ def run_bot_brain_trade_cycle():
     })
 
 
+# ==============================================================================
+# PHASE 13: CONSOLIDATED CONFIG, UNIFIED STATE & HONEST HEALTH MATRIX
+# ==============================================================================
+
+@api_bp.route('/platform/config', methods=['GET'])
+def get_platform_config():
+    """Authoritative single-source-of-truth trading configuration (Phase 13)."""
+    from app.services.platform_config import platform_config
+    return jsonify({'success': True, 'config': platform_config.as_dict(), 'history_count': len(platform_config.get_history())})
+
+
+@api_bp.route('/platform/state', methods=['GET'])
+def get_platform_state():
+    """Unified 8-state trading model + honest module health matrix (Phase 13)."""
+    from sqlalchemy import func
+    from app.models.data_engineering import HistoricalCandle
+    from app.models.ml_models import ModelRegistryRow
+    from app.services.bot import bot_instance
+    from app.services.trading_state import build_health_matrix, compute_system_state
+    try:
+        candle_cnt = int(db.session.query(func.count(HistoricalCandle.id)).scalar() or 0)
+        models = ModelRegistryRow.query.all()
+        brain_days = max([int((m.params_json or {}).get('trading_days') or 0) for m in models] or [0])
+        db_ok = True
+    except Exception:
+        candle_cnt = 0
+        models = []
+        brain_days = 0
+        db_ok = False
+
+    state = compute_system_state(
+        db_connected=db_ok,
+        bot_running=bool(getattr(bot_instance, 'is_running', False)),
+        daily_risk_restricted=bool(getattr(bot_instance, 'daily_circuit_tripped', False)),
+        live_broker_connected=False,
+    )
+    matrix = build_health_matrix(
+        db_connected=db_ok,
+        candles_count=candle_cnt,
+        models_count=len(models),
+        brain_connected=(db_ok and len(models) > 0),
+        brain_days=brain_days,
+        risk_restricted=bool(getattr(bot_instance, 'daily_circuit_tripped', False)),
+    )
+    return jsonify({'success': db_ok, 'state': state, **matrix})
+
+
+@api_bp.route('/platform/health-matrix', methods=['GET'])
+def get_platform_health_matrix():
+    return get_platform_state()
+
+
 
 
 
