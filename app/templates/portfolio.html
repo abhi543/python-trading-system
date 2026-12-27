@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Portfolio Allocation (Phase 19) | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<div style="padding:18px 22px; max-width:1460px; margin:0 auto;">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;">
+        <div>
+            <h1 style="margin:0; font-size:20px; font-weight:700; color:var(--text);">Portfolio Optimization &amp; Capital Allocation (Phase 19)</h1>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;" id="p19-sub">Loading capital overview &amp; shadow allocations...</div>
+        </div>
+        <span style="font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">
+            SHADOW MODE · NO AUTO-ALLOCATION
+        </span>
+    </div>
+
+    <!-- Method & Horizon Controls -->
+    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg)); margin-bottom:14px;">
+        <select id="p19-horizon" style="padding:7px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:12px;">
+            <option value="30M">30M</option>
+            <option value="1H">1H</option>
+            <option value="2H" selected>2H</option>
+            <option value="3H">3H</option>
+        </select>
+        <select id="p19-method" style="padding:7px 10px; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:12px;">
+            <option value="conservative_preservation" selected>Conservative Preservation</option>
+            <option value="correlation_aware">Correlation Aware</option>
+            <option value="risk_weighted">Risk Weighted</option>
+            <option value="equal_weight">Equal Weight</option>
+        </select>
+        <button onclick="loadP19()" style="padding:7px 14px; border-radius:6px; border:none; background:var(--accent, #3b82f6); color:#fff; font-size:12px; font-weight:600; cursor:pointer;">Recalculate (Shadow)</button>
+    </div>
+
+    <div id="p19-kpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:16px;"></div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:14px;">
+        <div id="p19-allocs" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+        <div id="p19-ranks" style="padding:14px 16px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));"></div>
+    </div>
+</div>
+
+<script>
+async function loadP19() {
+    const h = document.getElementById('p19-horizon').value;
+    const m = document.getElementById('p19-method').value;
+    const res = await fetch(`/api/portfolio/v2/overview?horizon=${encodeURIComponent(h)}&method=${encodeURIComponent(m)}`).then(r => r.json());
+    if (!res.success) return;
+    const a = res.allocation || {};
+    document.getElementById('p19-sub').textContent =
+        `Regime: ${res.regime_label} · Horizon: ${res.horizon} · Method: ${a.method} · Status: ${a.status}`;
+    document.getElementById('p19-kpis').innerHTML = [
+        ['Total Capital', `₹${(a.total_capital_inr||0).toLocaleString('en-IN')}`],
+        ['Allocated (Shadow)', `₹${(a.allocated_capital_inr||0).toLocaleString('en-IN')}`],
+        ['Reserved Capital', `₹${(a.reserved_capital_inr||0).toLocaleString('en-IN')}`],
+        ['Unallocated Cash', `₹${(a.unallocated_capital_inr||0).toLocaleString('en-IN')}`],
+        ['Utilization %', `${a.capital_utilization_pct || 0}%`],
+        ['Horizon Conflicts', (res.horizon_conflicts || []).length],
+    ].map(([k, v]) => `<div style="padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
+        <div style="font-size:11px; color:var(--text-muted);">${k}</div>
+        <div style="font-size:18px; font-weight:700; color:var(--text); margin-top:4px; font-variant-numeric:tabular-nums;">${v}</div>
+    </div>`).join('');
+
+    const list = a.allocations || [];
+    document.getElementById('p19-allocs').innerHTML = `
+        <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Recommended Shadow Allocations (${list.length})</div>
+        ${list.length ? list.map(x => `<div style="display:flex; justify-content:space-between; font-size:11px; padding:5px 0; border-bottom:1px solid var(--border);">
+            <span style="color:var(--text); font-weight:700;">${x.symbol} (${x.decision})</span>
+            <span style="color:#10b981;">₹${x.recommended_margin_inr} margin (${x.weight_pct}%)</span>
+        </div>`).join('') : '<div style="font-size:12px; color:var(--text-muted);">NO_ALLOCATION — capital intentionally left unused.</div>'}
+        <div style="font-size:10px; color:var(--text-muted); margin-top:8px;">${a.unused_capital_reason || ''}</div>
+    `;
+
+    const rk = res.ranked_opportunities || [];
+    document.getElementById('p19-ranks').innerHTML = `
+        <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Ranked Opportunities (${rk.length})</div>
+        ${rk.length ? rk.slice(0, 10).map(r => `<div style="display:flex; justify-content:space-between; font-size:11px; padding:4px 0; border-bottom:1px solid var(--border);">
+            <span style="color:var(--text);">${r.rank ? '#'+r.rank : 'BLK'} <strong>${r.symbol}</strong> (${r.decision})</span>
+            <span style="color:${r.status === 'ELIGIBLE' ? 'var(--text-muted)' : '#f59e0b'};">${r.status === 'ELIGIBLE' ? 'score '+r.opportunity_score : r.status}</span>
+        </div>`).join('') : '<div style="font-size:12px; color:var(--text-muted);">No eligible cost-clearing opportunities for this horizon.</div>'}
+    `;
+}
+document.addEventListener('DOMContentLoaded', loadP19);
+</script>
+{% endblock %}

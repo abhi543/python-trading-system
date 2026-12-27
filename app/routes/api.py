@@ -2154,6 +2154,125 @@ def api_phase18_exec_halt():
     return jsonify({'success': True, 'phase': 18, **oms_engine.halt_new_entries(halted)})
 
 
+# ==============================================================================
+# PHASE 19: ADVANCED PORTFOLIO OPTIMIZATION & CAPITAL ALLOCATION (SHADOW MODE)
+# ==============================================================================
+
+def _p19_context(horizon: str = '2H', method: str = 'conservative_preservation'):
+    from app.services.phase15_regime_service import load_phase15_snapshot
+    from app.services.phase16_consensus_service import load_phase16_snapshot
+    from quant.portfolio_opt.allocator import allocate_portfolio_capital
+    from quant.portfolio_opt.ranking import detect_horizon_conflicts, rank_consensus_opportunities
+    from quant.portfolio_opt.reservations import reservation_ledger
+
+    p15 = load_phase15_snapshot() or {}
+    p16 = load_phase16_snapshot() or {}
+    uni = p16.get('universe') or {}
+    regime_label = (p15.get('market_current') or {}).get('regime_label', 'UNCERTAIN')
+    conflicts = detect_horizon_conflicts(uni)
+    conflict_syms = {c['symbol'] for c in conflicts}
+    ranked = rank_consensus_opportunities(uni, horizon=horizon, conflict_symbols=conflict_syms)
+    open_pos = _load_real_paper_positions()
+    alloc = allocate_portfolio_capital(
+        ranked,
+        open_positions_count=len(open_pos),
+        reserved_capital_inr=reservation_ledger.total_reserved_inr(),
+        regime_label=regime_label,
+        method=method,
+    )
+    return {
+        'horizon': horizon.upper(),
+        'regime_label': regime_label,
+        'horizon_conflicts': conflicts,
+        'ranked_opportunities': ranked,
+        'allocation': alloc,
+        'open_positions_count': len(open_pos),
+    }
+
+
+@api_bp.route('/portfolio/v2/overview', methods=['GET'])
+def api_phase19_overview():
+    h = request.args.get('horizon', default='2H')
+    m = request.args.get('method', default='conservative_preservation')
+    ctx = _p19_context(horizon=h, method=m)
+    return jsonify({
+        'success': True,
+        'phase': 19,
+        'allocation_mode': 'SHADOW',
+        'auto_allocate': False,
+        'live_trading_enabled': False,
+        **ctx,
+    })
+
+
+@api_bp.route('/portfolio/v2/rankings', methods=['GET'])
+def api_phase19_rankings():
+    h = request.args.get('horizon', default='2H')
+    ctx = _p19_context(horizon=h)
+    return jsonify({
+        'success': True,
+        'phase': 19,
+        'horizon': ctx['horizon'],
+        'count': len(ctx['ranked_opportunities']),
+        'horizon_conflicts': ctx['horizon_conflicts'],
+        'rankings': ctx['ranked_opportunities'],
+    })
+
+
+@api_bp.route('/portfolio/v2/allocate', methods=['GET'])
+def api_phase19_allocate():
+    h = request.args.get('horizon', default='2H')
+    m = request.args.get('method', default='conservative_preservation')
+    ctx = _p19_context(horizon=h, method=m)
+    return jsonify({'success': True, 'phase': 19, 'horizon': ctx['horizon'], **ctx['allocation']})
+
+
+@api_bp.route('/portfolio/v2/reservations', methods=['GET'])
+def api_phase19_reservations():
+    from quant.portfolio_opt.reservations import reservation_ledger
+    items = reservation_ledger.list_all()
+    return jsonify({
+        'success': True,
+        'phase': 19,
+        'total_reserved_inr': reservation_ledger.total_reserved_inr(),
+        'count': len(items),
+        'reservations': items,
+    })
+
+
+@api_bp.route('/portfolio/v2/reserve', methods=['POST'])
+def api_phase19_reserve():
+    from app.services.platform_config import platform_config
+    from quant.portfolio_opt.reservations import reservation_ledger
+    body = request.get_json(silent=True) or {}
+    for k in ('proposal_id', 'symbol', 'amount_inr'):
+        if k not in body:
+            return jsonify({'success': False, 'error': f'Missing {k}'}), 400
+    res = reservation_ledger.reserve(
+        proposal_id=str(body['proposal_id']),
+        symbol=str(body['symbol']),
+        amount_inr=float(body['amount_inr']),
+        available_capital_inr=float(platform_config.get().starting_capital_inr),
+    )
+    return jsonify({'success': res.get('status') != 'REJECTED', 'phase': 19, 'reservation': res}), (200 if res.get('status') != 'REJECTED' else 400)
+
+
+@api_bp.route('/portfolio/v2/health', methods=['GET'])
+def api_phase19_health():
+    from app.services.platform_config import platform_config
+    cfg = platform_config.get()
+    return jsonify({
+        'success': True,
+        'phase': 19,
+        'allocation_mode': 'SHADOW',
+        'auto_allocate': False,
+        'can_exceed_phase17_limits': False,
+        'live_trading_enabled': cfg.live_trading_enabled,
+        'config_version': cfg.config_version,
+        'zerodha_funds_status': 'NOT_CONNECTED',
+    })
+
+
 
 
 
