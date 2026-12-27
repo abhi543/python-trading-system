@@ -1518,6 +1518,83 @@ def get_platform_adaptive():
         return jsonify({'success': False, 'error': str(e)[:200]}), 500
 
 
+@api_bp.route('/platform/signals', methods=['GET'])
+def get_platform_signals():
+    """Lightweight read-only Phase 9 Multi-Factor Signal view from Neon PostgreSQL."""
+    from app.models.ml_models import ModelRegistryRow
+    from app.models.intelligence_models import MarketRegimeHistoryRow, ModelHealthHistoryRow, OpportunityRankingRow
+    from quant.multifactor.levels import compute_analytical_levels
+    from quant.multifactor.signal_engine import generate_unified_signal
+    try:
+        horizon = request.args.get('horizon', '1h')
+        if horizon not in ('1h', '2h', '3h'):
+            horizon = '1h'
+
+        reg = MarketRegimeHistoryRow.query.order_by(MarketRegimeHistoryRow.timestamp_utc.desc()).first()
+        models = ModelRegistryRow.query.all()
+        trading_days = max([int((m.params_json or {}).get('trading_days') or 0) for m in models] or [0])
+        hl = ModelHealthHistoryRow.query.filter_by(horizon=horizon).order_by(ModelHealthHistoryRow.checked_at.desc()).first()
+        health_status = hl.status if hl else 'INSUFFICIENT_DATA'
+
+        opps = OpportunityRankingRow.query.filter_by(horizon=horizon).order_by(
+            OpportunityRankingRow.timestamp_utc.desc(), OpportunityRankingRow.rank.asc()
+        ).limit(50).all()
+
+        items = []
+        for o in opps:
+            # Build transparent baseline multi-factor evidence from stored Neon fields
+            sig = generate_unified_signal(
+                factor_scores={
+                    'trend': round((float(o.q50_return) / 0.005), 3),
+                    'relative_strength': round((float(o.agreement_score) - 0.5) * 2.0, 3),
+                },
+                prob_up=float(o.prob_up),
+                prob_down=float(o.prob_down),
+                prob_neutral=float(o.prob_neutral),
+                net_return_est_pct=float(o.net_return_est_pct),
+                trading_days_history=trading_days,
+                health_status=health_status,
+            )
+            lvl = compute_analytical_levels(
+                price=float(o.reference_price),
+                direction=o.predicted_direction,
+                q10_return=float(o.q10_return),
+                q50_return=float(o.q50_return),
+                q90_return=float(o.q90_return),
+            )
+            items.append({
+                'symbol': o.symbol.replace('.NS', ''),
+                'sector': o.sector,
+                'price': float(o.reference_price),
+                'signal': sig['signal'],
+                'bullish_score': sig['bullish_score'],
+                'bearish_score': sig['bearish_score'],
+                'net_score': sig['net_score'],
+                'factor_agreement': round(sig['factor_agreement'] * 100.0, 0),
+                'supporting': sig['supporting_factors'],
+                'contradicting': sig['contradicting_factors'],
+                'entry_zone': lvl['entry_zone'],
+                'stop': lvl['invalidation_stop'],
+                'target_1': lvl['target_1'],
+                'target_2': lvl['target_2'],
+                'net_rr': lvl['net_reward_to_risk'],
+                'entry_state': lvl['entry_state'],
+            })
+
+        return jsonify({
+            'success': True,
+            'horizon': horizon,
+            'trading_days': trading_days,
+            'regime': reg.regime if reg else 'UNCERTAIN',
+            'health_status': health_status,
+            'weight_mode': 'EQUAL_DEFAULT (Unoptimized)',
+            'count': len(items),
+            'signals': items,
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)[:200], 'signals': []}), 500
+
+
 
 
 
