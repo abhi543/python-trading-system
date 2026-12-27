@@ -1595,6 +1595,33 @@ def get_platform_signals():
         return jsonify({'success': False, 'error': str(e)[:200], 'signals': []}), 500
 
 
+@api_bp.route('/platform/risk-plan', methods=['POST'])
+def post_platform_risk_plan():
+    """Phase 10 Intelligent Position Sizing + 10-Check Trade Approval Engine (INR, hypothetical only)."""
+    from quant.risk.approval_engine import evaluate_trade_approval
+    from quant.risk.profile import RiskProfile
+    body = request.get_json(silent=True) or {}
+    try:
+        prof = RiskProfile.from_dict(body.get('profile'))
+        res = evaluate_trade_approval(
+            symbol=str(body.get('symbol', 'UNKNOWN')).upper(),
+            sector=str(body.get('sector', 'Other')),
+            entry_price=float(body.get('entry_price', 0)),
+            stop_loss=float(body.get('stop_loss', 0)),
+            target_price=float(body.get('target_price', 0)),
+            profile=prof,
+            ai_quality_status=str(body.get('ai_quality_status', 'INSUFFICIENT_DATA')),
+            multi_factor_confirmed=bool(body.get('multi_factor_confirmed', False)),
+            regime=str(body.get('regime', 'UNCERTAIN')),
+            daily_net_pnl=float(body.get('daily_net_pnl', 0)),
+            trades_today=int(body.get('trades_today', 0)),
+            consecutive_losses=int(body.get('consecutive_losses', 0)),
+        )
+        return jsonify({'success': True, **res})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+
 
 
 
