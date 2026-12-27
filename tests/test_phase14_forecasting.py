@@ -146,4 +146,5 @@ def test_phase14_api_routes_and_dashboard():
     assert r_health.get_json()['auto_promote_enabled'] is False
 
     hist = client.get('/api/forecast-history/RELIANCE.NS')
-    assert hist.status_code in (200, 500)
+    assert hist.status_code == 200
+    assert hist.get_json()['success'] is True

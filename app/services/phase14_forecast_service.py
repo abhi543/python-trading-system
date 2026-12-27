@@ -13,9 +13,11 @@ from typing import Any
 
 from app.models.ml_models import ModelPredictionRow
 
+_APP_DIR = Path(__file__).resolve().parent.parent
+_REPO_DIR = _APP_DIR.parent
 _CANDIDATE_PATHS = (
-    Path('data/models/phase14_multi_horizon_summary.json'),
-    Path('app/data/phase14_snapshot.json'),
+    _REPO_DIR / 'data' / 'models' / 'phase14_multi_horizon_summary.json',
+    _APP_DIR / 'data' / 'phase14_snapshot.json',
 )
 
 _CACHE: dict[str, Any] = {'mtime': None, 'data': None}
@@ -201,11 +203,28 @@ def get_symbol_history(symbol: str, limit: int = 100) -> dict[str, Any]:
         rows = (
             ModelPredictionRow.query
             .filter(ModelPredictionRow.symbol.in_(candidates))
-            .order_by(ModelPredictionRow.prediction_timestamp_utc.desc())
+            .order_by(ModelPredictionRow.timestamp_utc.desc())
             .limit(max(1, min(limit, 500)))
             .all()
         )
-        items = [r.to_dict() for r in rows] if rows else []
+        items = [{
+            'id': r.id,
+            'symbol': r.symbol,
+            'timestamp_utc': r.timestamp_utc.isoformat() if r.timestamp_utc else None,
+            'horizon': r.horizon,
+            'reference_price': float(r.reference_price),
+            'predicted_direction': r.predicted_direction,
+            'prob_up': float(r.prob_up),
+            'prob_neutral': float(r.prob_neutral),
+            'prob_down': float(r.prob_down),
+            'q10_price': float(r.q10_price),
+            'q50_price': float(r.q50_price),
+            'q90_price': float(r.q90_price),
+            'model_id': r.model_id,
+            'model_version': r.model_version,
+            'data_quality_status': r.data_quality_status,
+            'decision_status': r.decision_status,
+        } for r in rows] if rows else []
         return {
             'success': True,
             'symbol': raw,
