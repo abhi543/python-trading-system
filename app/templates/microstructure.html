@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Market Microstructure (Phase 23) | ALGO-TRADE Pro{% endblock %}
+
+{% block content %}
+<div style="padding:18px 22px; max-width:1460px; margin:0 auto;">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;">
+        <div>
+            <h1 style="margin:0; font-size:20px; font-weight:700; color:var(--text);">Market Microstructure &amp; Liquidity (Phase 23)</h1>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;" id="p23-sub">Loading liquidity, VWAP &amp; bar-based Volume Profile...</div>
+        </div>
+        <span style="font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">
+            L1 / L2 / TICKS: UNAVAILABLE · OHLCV PROXIES ONLY
+        </span>
+    </div>
+
+    <div id="p23-caps" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:14px;"></div>
+
+    <div style="overflow-x:auto; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
+        <table style="width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums;">
+            <thead>
+                <tr style="border-bottom:1px solid var(--border); text-align:left; color:var(--text-muted); font-size:11px;">
+                    <th style="padding:10px 12px;">Symbol</th>
+                    <th style="padding:10px 12px;">Liquidity</th>
+                    <th style="padding:10px 12px;">Session VWAP</th>
+                    <th style="padding:10px 12px;">POC / VAH / VAL (Proxy)</th>
+                    <th style="padding:10px 12px;">Buy/Sell Pressure (Proxy)</th>
+                    <th style="padding:10px 12px;">Entry Quality</th>
+                    <th style="padding:10px 12px;">L2 Depth</th>
+                </tr>
+            </thead>
+            <tbody id="p23-tbody"></tbody>
+        </table>
+    </div>
+    <div style="margin-top:10px; font-size:11px; color:var(--text-muted);">
+        Note: Yahoo Finance does <strong>not</strong> supply live bid/ask spreads, Level 2 order-book depth, or trade-level ticks. Pressure &amp; Volume Profile are strictly bar-based OHLCV approximations.
+    </div>
+</div>
+
+<script>
+async function loadP23() {
+    const d = await fetch('/api/microstructure/v2/overview').then(r => r.json());
+    if (!d.success) return;
+    document.getElementById('p23-sub').textContent =
+        `${d.total_stocks} stocks · ${d.trading_days} IST trading days · last bar: ${d.last_data_timestamp_utc}`;
+    const c = d.capabilities || {};
+    document.getElementById('p23-caps').innerHTML = [
+        ['Level 1 Quotes', (c.level_1_quotes||{}).status || 'UNAVAILABLE'],
+        ['Level 2 Order Book', (c.level_2_order_book||{}).status || 'UNAVAILABLE'],
+        ['Trade-Level Ticks', (c.trade_level_ticks||{}).status || 'UNAVAILABLE'],
+        ['Buy/Sell Pressure', (c.buy_sell_pressure||{}).status || 'PROXY_OHLCV'],
+    ].map(([k, v]) => `<div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
+        <div style="font-size:11px; color:var(--text-muted);">${k}</div>
+        <div style="font-size:12px; font-weight:700; color:#f59e0b; margin-top:3px;">${v}</div>
+    </div>`).join('');
+
+    document.getElementById('p23-tbody').innerHTML = (d.stocks || []).map(s => {
+        const lq = s.liquidity || {};
+        const vp = s.volume_profile || {};
+        const pr = s.pressure_proxy || {};
+        const eq = s.entry_quality || {};
+        return `<tr style="border-bottom:1px solid var(--border);">
+            <td style="padding:8px 12px; font-weight:700; color:var(--text);">${s.symbol}</td>
+            <td style="padding:8px 12px; color:var(--text);">${lq.classification} (${lq.score})</td>
+            <td style="padding:8px 12px; color:var(--text);">₹${s.session_vwap} (${s.vwap_dist_pct}%)</td>
+            <td style="padding:8px 12px; color:var(--text-muted);">₹${vp.poc} / ${vp.vah} / ${vp.val}</td>
+            <td style="padding:8px 12px; color:var(--text-muted);">${pr.buy_pressure_pct}% / ${pr.sell_pressure_pct}%</td>
+            <td style="padding:8px 12px; color:#10b981; font-weight:600;">${eq.outcome} (${eq.ENTRY_QUALITY_SCORE})</td>
+            <td style="padding:8px 12px; color:#f59e0b;">UNAVAILABLE</td>
+        </tr>`;
+    }).join('');
+}
+document.addEventListener('DOMContentLoaded', loadP23);
+</script>
+{% endblock %}

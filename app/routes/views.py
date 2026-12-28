@@ -80,6 +80,10 @@ def performance_page():
 def coordinator_page():
     return render_template('coordinator.html')
 
+@views_bp.route('/microstructure')
+def microstructure_page():
+    return render_template('microstructure.html')
+
 @views_bp.route('/debug-env')
 def debug_env():
     if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):

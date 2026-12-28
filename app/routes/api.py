@@ -2504,6 +2504,44 @@ def api_phase22_health():
     })
 
 
+# ==============================================================================
+# PHASE 23: MARKET MICROSTRUCTURE & LIQUIDITY INTELLIGENCE (HONEST PROXIES)
+# ==============================================================================
+
+@api_bp.route('/microstructure/v2/capabilities', methods=['GET'])
+def api_phase23_capabilities():
+    from quant.microstructure import assess_provider_capabilities
+    return jsonify({'success': True, 'phase': 23, 'capabilities': assess_provider_capabilities('YAHOO_FINANCE')})
+
+
+@api_bp.route('/microstructure/v2/overview', methods=['GET'])
+def api_phase23_overview():
+    from app.services.phase23_micro_service import get_microstructure_overview
+    res = get_microstructure_overview(liq_filter=request.args.get('liquidity'))
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/microstructure/v2/<symbol>', methods=['GET'])
+def api_phase23_symbol(symbol):
+    from app.services.phase23_micro_service import get_symbol_microstructure
+    res = get_symbol_microstructure(symbol)
+    return jsonify(res), (200 if res.get('success') else 404)
+
+
+@api_bp.route('/microstructure/v2/health', methods=['GET'])
+def api_phase23_health():
+    return jsonify({
+        'success': True,
+        'phase': 23,
+        'provider': 'YAHOO_FINANCE',
+        'level_1_quotes': 'UNAVAILABLE',
+        'level_2_order_book': 'UNAVAILABLE',
+        'trade_level_ticks': 'UNAVAILABLE',
+        'pressure_source': 'PROXY_OHLCV',
+        'risk_engine_override': False,
+    })
+
+
 
 
 
