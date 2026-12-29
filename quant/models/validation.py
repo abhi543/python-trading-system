@@ -2,6 +2,8 @@
 Purged chronological walk-forward validation and comprehensive evaluation metrics.
 Zero random train/test splitting — synchronized timestamp boundaries across all 50 stocks.
 """
+import logging
+
 import numpy as np
 import pandas as pd
 from sklearn.metrics import (
@@ -16,6 +18,9 @@ from sklearn.metrics import (
 )
 
 from quant.models.config import IntradayCostConfig
+
+
+logger = logging.getLogger(__name__)
 
 
 def purged_chronological_splits(
@@ -60,10 +65,16 @@ def purged_chronological_splits(
         te_start = v_end + purge_bars
     else:
         gap = max(1, min(purge_bars, n_ts // 12))
+        logger.warning(
+            'Compact dataset (%d timestamps < %d): reducing purge gap from %d to %d bars',
+            n_ts, purge_bars * 2 + 30, purge_bars, gap,
+        )
         t_end = int(n_ts * 0.55)
         v_start = t_end + gap
         v_end = int(n_ts * 0.78)
         te_start = v_end + gap
+        if v_start >= v_end or te_start >= n_ts:
+            return []
     tr_idx = df.index[df['timestamp_utc'].isin(uniq_ts[:t_end])].to_numpy()
     va_idx = df.index[df['timestamp_utc'].isin(uniq_ts[v_start:v_end])].to_numpy()
     te_idx = df.index[df['timestamp_utc'].isin(uniq_ts[te_start:])].to_numpy()
@@ -155,7 +166,12 @@ def evaluate_trading_expectancy(
     net = gross - rt_cost
     wins = net[net > 0]
     losses = net[net < 0]
-    pf = float(wins.sum() / abs(losses.sum())) if len(losses) and losses.sum() != 0 else 0.0
+    if len(losses) and losses.sum() != 0:
+        pf = float(wins.sum() / abs(losses.sum()))
+    elif len(wins):
+        pf = 99.99
+    else:
+        pf = 0.0
     return {
         'eligible_signals': n_sig,
         'round_trip_cost_pct': round(rt_cost * 100.0, 4),

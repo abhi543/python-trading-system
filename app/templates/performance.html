@@ -23,27 +23,37 @@
 
 <script>
 async function loadP21() {
-    const [ov, md] = await Promise.all([
-        fetch('/api/performance/v2/overview').then(r => r.json()),
-        fetch('/api/performance/v2/models').then(r => r.json()),
+    const fetchJson = async (url) => {
+        const r = await fetch(url);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.success) throw new Error(d.error || d.message || `HTTP ${r.status}`);
+        return d;
+    };
+    const [ovRes, mdRes] = await Promise.allSettled([
+        fetchJson('/api/performance/v2/overview'),
+        fetchJson('/api/performance/v2/models'),
     ]);
-    if (ov.success) {
+    if (ovRes.status === 'fulfilled') {
+        const ov = ovRes.value;
         const m = ov.metrics || {};
         document.getElementById('p21-sub').textContent =
             `Mode: ${ov.account_mode} · Status: ${m.status} · Degradation: ${(ov.degradation||{}).status || '—'}`;
         document.getElementById('p21-kpis').innerHTML = [
-            ['Closed Trades', m.total_trades],
+            ['Closed Trades', m.total_trades ?? 0],
             ['Net P&L', `₹${Number(m.net_pnl_inr||0).toFixed(2)}`],
             ['Win Rate', `${m.win_rate_pct||0}%`],
             ['Profit Factor', m.profit_factor||0],
             ['Max Drawdown', `₹${Number(m.max_drawdown_inr||0).toFixed(2)}`],
             ['Trading Costs', `₹${Number(m.total_costs_inr||0).toFixed(2)}`],
         ].map(([k, v]) => `<div style="padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
-            <div style="font-size:11px; color:var(--text-muted);">${k}</div>
-            <div style="font-size:18px; font-weight:700; color:var(--text); margin-top:4px; font-variant-numeric:tabular-nums;">${v}</div>
+            <div style="font-size:11px; color:var(--text-muted);">${window.escapeHtml(k)}</div>
+            <div style="font-size:18px; font-weight:700; color:var(--text); margin-top:4px; font-variant-numeric:tabular-nums;">${window.escapeHtml(v)}</div>
         </div>`).join('');
+    } else {
+        document.getElementById('p21-sub').textContent = 'Performance unavailable: ' + (ovRes.reason?.message || ovRes.reason);
     }
-    if (md.success) {
+    if (mdRes.status === 'fulfilled') {
+        const md = mdRes.value;
         const hz = md.phase14_horizons || {};
         document.getElementById('p21-models').innerHTML = `
             <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Phase 14 Model Benchmarks (Selected per Horizon)</div>
@@ -51,7 +61,7 @@ async function loadP21() {
                 const info = hz[h] || {};
                 return `<div style="display:flex; justify-content:space-between; font-size:11px; padding:4px 0; border-bottom:1px solid var(--border);">
                     <strong style="color:var(--text);">${h}</strong>
-                    <span style="color:${info.selected_beats_baseline ? '#10b981' : '#f59e0b'};">${info.selected_model || '—'} (${info.selected_beats_baseline ? 'beats baseline' : 'baseline'})</span>
+                    <span style="color:${info.selected_beats_baseline ? '#10b981' : '#f59e0b'};">${window.escapeHtml(info.selected_model || '—')} (${info.selected_beats_baseline ? 'beats baseline' : 'baseline'})</span>
                 </div>`;
             }).join('')}
         `;
@@ -59,10 +69,12 @@ async function loadP21() {
         document.getElementById('p21-regime').innerHTML = `
             <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Observed 1H Return by Market Regime (5d)</div>
             ${Object.keys(rg).map(k => `<div style="display:flex; justify-content:space-between; font-size:11px; padding:4px 0; border-bottom:1px solid var(--border);">
-                <strong style="color:var(--text);">${k}</strong>
-                <span style="color:var(--text-muted);">n=${rg[k].sample_count} · mean ${rg[k].mean_fwd_1h_return_pct}%</span>
+                <strong style="color:var(--text);">${window.escapeHtml(k)}</strong>
+                <span style="color:var(--text-muted);">n=${window.escapeHtml(rg[k].sample_count)} · mean ${window.escapeHtml(rg[k].mean_fwd_1h_return_pct)}%</span>
             </div>`).join('')}
         `;
+    } else {
+        document.getElementById('p21-models').innerHTML = `<div style="font-size:12px; color:#ef4444;">Models unavailable: ${window.escapeHtml(mdRes.reason?.message || mdRes.reason)}</div>`;
     }
 }
 document.addEventListener('DOMContentLoaded', loadP21);

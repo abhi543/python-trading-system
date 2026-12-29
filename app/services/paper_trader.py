@@ -1,3 +1,4 @@
+import math
 from datetime import datetime, timezone, timedelta
 from app import db
 from app.models.trading import (
@@ -262,21 +263,32 @@ class PaperTradingEngine:
     def execute_order(symbol: str, side: str, quantity: float, execution_price: float = None, force_bypass_day_limit: bool = True):
         symbol = symbol.strip().upper()
         side = side.strip().upper()
-        quantity = float(quantity)
-        
-        if quantity <= 0:
-            return {"success": False, "message": "Quantity must be greater than zero"}
+        try:
+            quantity = float(quantity)
+        except (TypeError, ValueError):
+            return {"success": False, "message": "Quantity must be a valid finite number"}
+
+        if not math.isfinite(quantity) or quantity <= 0:
+            return {"success": False, "message": "Quantity must be a finite number greater than zero"}
             
         if side not in ["BUY", "SELL", "SHORT", "COVER"]:
             return {"success": False, "message": "Side must be BUY, SELL, SHORT, or COVER"}
             
-        if execution_price is not None and execution_price > 0:
-            price = round(float(execution_price), 2)
+        if execution_price is not None:
+            try:
+                exec_p = float(execution_price)
+            except (TypeError, ValueError):
+                return {"success": False, "message": "Execution price must be a valid finite number"}
+            if not math.isfinite(exec_p) or exec_p <= 0:
+                return {"success": False, "message": "Execution price must be a finite number greater than zero"}
+            price = round(exec_p, 2)
         else:
             quote = MarketDataService.get_quote(symbol)
             if "error" in quote:
                 return {"success": False, "message": f"Could not fetch price: {quote['error']}"}
-            price = quote["price"]
+            price = float(quote["price"])
+            if not math.isfinite(price) or price <= 0:
+                return {"success": False, "message": f"Invalid non-finite quote price for {symbol}"}
             
         turnover = round(quantity * price, 2)
         account = PaperTradingEngine.reconcile_account_balance()
@@ -296,13 +308,14 @@ class PaperTradingEngine:
         # 1. SHORT EXIT: BUY TO COVER (closing or reducing SHORT position)
         # -------------------------------------------------------------
         if (side in ["BUY", "COVER"]) and position and pos_side == "SHORT":
-            charges_data = PaperTradingEngine.calculate_transaction_charges(turnover, "BUY")
+            avg_price = float(position.average_price)
             qty_to_cover = min(quantity, position.quantity)
-            cost_basis = round(qty_to_cover * position.average_price, 2)
+            cost_basis = round(qty_to_cover * avg_price, 2)
+            cover_turnover = round(qty_to_cover * price, 2)
+            charges_data = PaperTradingEngine.calculate_transaction_charges(cover_turnover, "BUY")
             entry_charges_data = PaperTradingEngine.calculate_transaction_charges(cost_basis, "SELL")
             total_charges = round(charges_data["total_charges"] + entry_charges_data["total_charges"], 2)
             margin_originally_blocked = round(cost_basis / PaperTradingEngine.LEVERAGE, 2)
-            cover_turnover = round(qty_to_cover * price, 2)
             # Short profit = entry price - cover price (minus round-trip entry + exit charges)
             gross_pnl = cost_basis - cover_turnover
             net_realized_pnl = round(gross_pnl - total_charges, 2)
@@ -342,7 +355,7 @@ class PaperTradingEngine:
                 "success": True,
                 "action": "COVER",
                 "price": price,
-                "entry_price": position.average_price if position else price,
+                "entry_price": avg_price,
                 "realized_pnl": net_realized_pnl,
                 "message": f"Covered {qty_to_cover} {symbol} @ ₹{price:.2f} [Short Exit]. Net Realized P&L: ₹{net_realized_pnl:,.2f} (Charges: ₹{total_charges:.2f})",
                 "trade_id": trade.id,
@@ -353,13 +366,14 @@ class PaperTradingEngine:
         # 2. LONG EXIT: SELL TO CLOSE (liquidating or reducing LONG position)
         # -------------------------------------------------------------
         elif (side == "SELL") and position and pos_side == "LONG":
-            charges_data = PaperTradingEngine.calculate_transaction_charges(turnover, "SELL")
+            avg_price = float(position.average_price)
             qty_to_sell = min(quantity, position.quantity)
-            cost_basis = round(qty_to_sell * position.average_price, 2)
+            cost_basis = round(qty_to_sell * avg_price, 2)
+            sell_turnover = round(qty_to_sell * price, 2)
+            charges_data = PaperTradingEngine.calculate_transaction_charges(sell_turnover, "SELL")
             entry_charges_data = PaperTradingEngine.calculate_transaction_charges(cost_basis, "BUY")
             total_charges = round(charges_data["total_charges"] + entry_charges_data["total_charges"], 2)
             margin_originally_blocked = round(cost_basis / PaperTradingEngine.LEVERAGE, 2)
-            sell_turnover = round(qty_to_sell * price, 2)
             # Long profit = sell price - entry price (minus round-trip entry + exit charges)
             gross_pnl = sell_turnover - cost_basis
             net_realized_pnl = round(gross_pnl - total_charges, 2)
@@ -399,7 +413,7 @@ class PaperTradingEngine:
                 "success": True,
                 "action": "SELL",
                 "price": price,
-                "entry_price": position.average_price if position else price,
+                "entry_price": avg_price,
                 "realized_pnl": net_realized_pnl,
                 "message": f"Sold {qty_to_sell} {symbol} @ ₹{price:.2f} [Long Exit]. Net Realized P&L: ₹{net_realized_pnl:,.2f} (Charges: ₹{total_charges:.2f})",
                 "trade_id": trade.id,
@@ -593,8 +607,11 @@ class TerminalPaperTradingEngine:
         positions = TerminalPosition.query.filter(TerminalPosition.quantity > 0).all()
         total_margin_used = sum((p.quantity * p.average_price) / TerminalPaperTradingEngine.LEVERAGE for p in positions)
         total_realized = db.session.query(db.func.sum(TerminalTradeHistory.realized_pnl)).scalar() or 0.0
-        total_charges = db.session.query(db.func.sum(TerminalTradeHistory.charges)).scalar() or 0.0
-        account.cash_balance = round(max(0.0, TerminalPaperTradingEngine.INITIAL_CASH + total_realized - total_charges - total_margin_used), 2)
+        # Exit charges are already deducted inside realized_pnl on SELL/COVER; only subtract entry charges here
+        entry_charges = db.session.query(db.func.sum(TerminalTradeHistory.charges)).filter(
+            TerminalTradeHistory.side.in_(["BUY", "SHORT"])
+        ).scalar() or 0.0
+        account.cash_balance = round(max(0.0, TerminalPaperTradingEngine.INITIAL_CASH + total_realized - entry_charges - total_margin_used), 2)
         db.session.commit()
         return account
 
@@ -671,19 +688,30 @@ class TerminalPaperTradingEngine:
     def execute_order(symbol: str, side: str, quantity: float, execution_price: float = None, stop_loss: float = 0.0, take_profit: float = 0.0):
         symbol = symbol.strip().upper()
         side = side.strip().upper()
-        quantity = float(quantity)
-        if quantity <= 0:
-            return {"success": False, "message": "Quantity must be greater than zero"}
+        try:
+            quantity = float(quantity)
+        except (TypeError, ValueError):
+            return {"success": False, "message": "Quantity must be a valid finite number"}
+        if not math.isfinite(quantity) or quantity <= 0:
+            return {"success": False, "message": "Quantity must be a finite number greater than zero"}
         if side not in ["BUY", "SELL", "SHORT", "COVER"]:
             return {"success": False, "message": "Side must be BUY, SELL, SHORT, or COVER"}
 
-        if execution_price is not None and execution_price > 0:
-            price = round(float(execution_price), 2)
+        if execution_price is not None:
+            try:
+                exec_p = float(execution_price)
+            except (TypeError, ValueError):
+                return {"success": False, "message": "Execution price must be a valid finite number"}
+            if not math.isfinite(exec_p) or exec_p <= 0:
+                return {"success": False, "message": "Execution price must be a finite number greater than zero"}
+            price = round(exec_p, 2)
         else:
             quote = MarketDataService.get_quote(symbol)
             if "error" in quote:
                 return {"success": False, "message": f"Could not fetch price: {quote['error']}"}
-            price = quote["price"]
+            price = float(quote["price"])
+            if not math.isfinite(price) or price <= 0:
+                return {"success": False, "message": f"Invalid non-finite quote price for {symbol}"}
 
         turnover = round(quantity * price, 2)
         account = TerminalPaperTradingEngine.reconcile_account_balance()
@@ -691,17 +719,19 @@ class TerminalPaperTradingEngine:
         pos_side = (getattr(position, 'side', 'LONG') or 'LONG') if position else None
 
         if (side in ["BUY", "COVER"]) and position and pos_side == "SHORT":
-            charges_data = PaperTradingEngine.calculate_transaction_charges(turnover, "BUY")
-            total_charges = charges_data["total_charges"]
+            avg_price = float(position.average_price)
             qty_to_cover = min(quantity, position.quantity)
-            cost_basis = round(qty_to_cover * position.average_price, 2)
-            net_realized_pnl = round((cost_basis - round(qty_to_cover * price, 2)) - total_charges, 2)
+            cover_turnover = round(qty_to_cover * price, 2)
+            charges_data = PaperTradingEngine.calculate_transaction_charges(cover_turnover, "BUY")
+            total_charges = charges_data["total_charges"]
+            cost_basis = round(qty_to_cover * avg_price, 2)
+            net_realized_pnl = round((cost_basis - cover_turnover) - total_charges, 2)
             account.cash_balance += round(cost_basis / TerminalPaperTradingEngine.LEVERAGE, 2) + net_realized_pnl
             position.quantity -= qty_to_cover
             if position.quantity <= 0:
                 db.session.delete(position)
             trade = TerminalTradeHistory(
-                symbol=symbol, side="COVER", quantity=qty_to_cover, price=price, total=round(qty_to_cover * price, 2),
+                symbol=symbol, side="COVER", quantity=qty_to_cover, price=price, total=cover_turnover,
                 realized_pnl=net_realized_pnl, charges=total_charges, brokerage=charges_data["brokerage"],
                 stt=charges_data["stt"], exchange_charges=charges_data["exchange_charges"],
                 sebi_charges=charges_data["sebi_charges"], gst=charges_data["gst"],
@@ -709,20 +739,22 @@ class TerminalPaperTradingEngine:
             )
             db.session.add(trade)
             db.session.commit()
-            return {"success": True, "action": "COVER", "price": price, "realized_pnl": net_realized_pnl, "message": f"Covered {qty_to_cover} {symbol} @ ₹{price:.2f} | P&L: ₹{net_realized_pnl:,.2f}"}
+            return {"success": True, "action": "COVER", "price": price, "entry_price": avg_price, "realized_pnl": net_realized_pnl, "message": f"Covered {qty_to_cover} {symbol} @ ₹{price:.2f} | P&L: ₹{net_realized_pnl:,.2f}"}
 
         elif (side in ["SELL", "SHORT"]) and position and pos_side == "LONG":
-            charges_data = PaperTradingEngine.calculate_transaction_charges(turnover, "SELL")
-            total_charges = charges_data["total_charges"]
+            avg_price = float(position.average_price)
             qty_to_sell = min(quantity, position.quantity)
-            cost_basis = round(qty_to_sell * position.average_price, 2)
-            net_realized_pnl = round((round(qty_to_sell * price, 2) - cost_basis) - total_charges, 2)
+            sell_turnover = round(qty_to_sell * price, 2)
+            charges_data = PaperTradingEngine.calculate_transaction_charges(sell_turnover, "SELL")
+            total_charges = charges_data["total_charges"]
+            cost_basis = round(qty_to_sell * avg_price, 2)
+            net_realized_pnl = round((sell_turnover - cost_basis) - total_charges, 2)
             account.cash_balance += round(cost_basis / TerminalPaperTradingEngine.LEVERAGE, 2) + net_realized_pnl
             position.quantity -= qty_to_sell
             if position.quantity <= 0:
                 db.session.delete(position)
             trade = TerminalTradeHistory(
-                symbol=symbol, side="SELL", quantity=qty_to_sell, price=price, total=round(qty_to_sell * price, 2),
+                symbol=symbol, side="SELL", quantity=qty_to_sell, price=price, total=sell_turnover,
                 realized_pnl=net_realized_pnl, charges=total_charges, brokerage=charges_data["brokerage"],
                 stt=charges_data["stt"], exchange_charges=charges_data["exchange_charges"],
                 sebi_charges=charges_data["sebi_charges"], gst=charges_data["gst"],
@@ -730,7 +762,7 @@ class TerminalPaperTradingEngine:
             )
             db.session.add(trade)
             db.session.commit()
-            return {"success": True, "action": "SELL", "price": price, "realized_pnl": net_realized_pnl, "message": f"Sold {qty_to_sell} {symbol} @ ₹{price:.2f} | P&L: ₹{net_realized_pnl:,.2f}"}
+            return {"success": True, "action": "SELL", "price": price, "entry_price": avg_price, "realized_pnl": net_realized_pnl, "message": f"Sold {qty_to_sell} {symbol} @ ₹{price:.2f} | P&L: ₹{net_realized_pnl:,.2f}"}
 
         elif side in ["BUY", "SELL", "SHORT"]:
             order_side = "SHORT" if side in ["SELL", "SHORT"] else "BUY"

@@ -54,6 +54,9 @@ async function loadAdaptive() {
     try {
         const res = await fetch('/api/platform/adaptive');
         const d = await res.json();
+        if (!res.ok || d.success === false) {
+            throw new Error(d.error || d.message || `HTTP ${res.status}`);
+        }
         document.getElementById('ad-days').textContent = (d.trading_days || 0) + ' days';
         document.getElementById('ad-regime').textContent = ((d.regime && d.regime.regime) || 'UNCERTAIN').replace('_', ' ');
         document.getElementById('ad-reg-sub').textContent = (d.regime && d.regime.reason) || '';
@@ -68,16 +71,16 @@ async function loadAdaptive() {
             tb.innerHTML = '<tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text-muted);">No quality gate rows yet.</td></tr>';
         } else {
             tb.innerHTML = d.sample_gates.map(g => `<tr>
-                <td style="font-weight:700;">${g.symbol}</td>
-                <td><span class="ad-badge">${g.gate_status}</span></td>
+                <td style="font-weight:700;">${window.escapeHtml(g.symbol)}</td>
+                <td><span class="ad-badge">${window.escapeHtml(g.gate_status)}</span></td>
                 <td>${Number(g.quality_score).toFixed(1)}</td>
                 <td>${Number(g.agreement_pct).toFixed(0)}%</td>
-                <td style="font-family:var(--font-sans,Inter,sans-serif); color:var(--text-muted);">${g.reason}</td>
+                <td style="font-family:var(--font-sans,Inter,sans-serif); color:var(--text-muted);">${window.escapeHtml(g.reason)}</td>
             </tr>`).join('');
         }
         if (window.lucide) lucide.createIcons();
     } catch (e) {
-        document.getElementById('ad-body').innerHTML = '<tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text-muted);">Could not load adaptive intelligence.</td></tr>';
+        document.getElementById('ad-body').innerHTML = `<tr><td colspan="5" style="padding:18px;text-align:center;color:#ef4444;">Could not load adaptive intelligence: ${window.escapeHtml(e.message || e)}</td></tr>`;
     }
 }
 document.addEventListener('DOMContentLoaded', loadAdaptive);

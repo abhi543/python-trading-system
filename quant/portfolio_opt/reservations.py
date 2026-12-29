@@ -1,6 +1,7 @@
 """Thread-safe Capital Reservation Ledger (Phase 19)."""
 from __future__ import annotations
 
+import math
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -33,11 +34,16 @@ class CapitalReservationLedger:
             if proposal_id in self._reservations:
                 return {**self._reservations[proposal_id], 'duplicate_blocked': True}
             active_sum = sum(r['amount_inr'] for r in self._reservations.values() if r['status'] == 'ACTIVE')
-            if amount_inr <= 0 or (active_sum + amount_inr) > available_capital_inr:
+            if (
+                not math.isfinite(float(amount_inr))
+                or not math.isfinite(float(available_capital_inr))
+                or amount_inr <= 0
+                or (active_sum + amount_inr) > available_capital_inr
+            ):
                 return {
                     'status': 'REJECTED',
                     'proposal_id': proposal_id,
-                    'reason': f'Insufficient unreserved capital (requested ₹{amount_inr:.2f}, free ₹{max(0.0, available_capital_inr - active_sum):.2f})',
+                    'reason': f'Insufficient or invalid unreserved capital (requested ₹{amount_inr}, free ₹{max(0.0, available_capital_inr - active_sum):.2f})',
                 }
             rec = {
                 'reservation_id': f'res-{uuid.uuid4().hex[:10]}',

@@ -67,11 +67,14 @@ function dirBadge(rec) {
     if (!rec) return '<span style="color:var(--text-muted);">—</span>';
     const d = rec.direction || 'NEUTRAL';
     const color = d === 'BULLISH' ? '#10b981' : (d === 'BEARISH' ? '#ef4444' : '#94a3b8');
-    const chg = (rec.expected_change_percent >= 0 ? '+' : '') + Number(rec.expected_change_percent).toFixed(2) + '%';
+    const chgVal = rec.expected_change_percent;
+    const chg = (chgVal != null && isFinite(Number(chgVal))) ? ((Number(chgVal) >= 0 ? '+' : '') + Number(chgVal).toFixed(2) + '%') : '—';
+    const priceVal = rec.predicted_price;
+    const price = (priceVal != null && isFinite(Number(priceVal))) ? ('₹' + Number(priceVal).toFixed(1)) : '—';
     const conf = (Number(rec.confidence || 0) * 100).toFixed(0) + '%';
     return `<div style="line-height:1.35;">
-        <span style="font-weight:700; color:${color};">${d}</span>
-        <span style="color:var(--text); margin-left:4px;">₹${Number(rec.predicted_price).toFixed(1)}</span>
+        <span style="font-weight:700; color:${color};">${window.escapeHtml(d)}</span>
+        <span style="color:var(--text); margin-left:4px;">${price}</span>
         <div style="font-size:10px; color:var(--text-muted);">${chg} · conf ${conf}</div>
     </div>`;
 }
@@ -81,8 +84,8 @@ async function loadP14Perf() {
         const res = await fetch('/api/forecast-performance');
         const data = await res.json();
         const box = document.getElementById('p14-horizon-cards');
-        if (!data.success) {
-            box.innerHTML = `<div style="padding:12px; color:#ef4444;">${data.error || 'Performance unavailable'}</div>`;
+        if (!res.ok || !data.success) {
+            box.innerHTML = `<div style="padding:12px; color:#ef4444;">${window.escapeHtml(data.error || `Performance unavailable (HTTP ${res.status})`)}</div>`;
             return;
         }
         document.getElementById('p14-subtitle').textContent =
@@ -92,7 +95,8 @@ async function loadP14Perf() {
             const sel = info.selected_model || '—';
             const m = (info.models || {})[sel] || {};
             const ll = m.direction ? m.direction.log_loss : '—';
-            const cov = m.regression ? (m.regression.interval_coverage_80pct * 100).toFixed(1) + '%' : '—';
+            const covRaw = m.regression && m.regression.interval_coverage_80pct;
+            const cov = (covRaw != null && isFinite(Number(covRaw))) ? (Number(covRaw) * 100).toFixed(1) + '%' : '—';
             const beats = info.selected_beats_baseline ? 'Beats baseline' : 'Ties/trails baseline';
             const bc = info.selected_beats_baseline ? '#10b981' : '#f59e0b';
             return `<div style="padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
@@ -100,13 +104,13 @@ async function loadP14Perf() {
                     <span style="font-weight:700; font-size:14px; color:var(--text);">${h} Forecast</span>
                     <span style="font-size:10px; font-weight:700; color:${bc};">${beats}</span>
                 </div>
-                <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Selected: <strong style="color:var(--text);">${sel}</strong></div>
-                <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Log-loss: ${ll} · 80% PI cov: ${cov}</div>
+                <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Selected: <strong style="color:var(--text);">${window.escapeHtml(sel)}</strong></div>
+                <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Log-loss: ${window.escapeHtml(ll)} · 80% PI cov: ${cov}</div>
             </div>`;
         }).join('');
         box.innerHTML = html;
     } catch (e) {
-        document.getElementById('p14-horizon-cards').innerHTML = `<div style="color:#ef4444; font-size:12px;">Error loading performance: ${e}</div>`;
+        document.getElementById('p14-horizon-cards').innerHTML = `<div style="color:#ef4444; font-size:12px;">Error loading performance: ${window.escapeHtml(e.message || e)}</div>`;
     }
 }
 
@@ -123,26 +127,27 @@ async function loadP14Table() {
     try {
         const res = await fetch('/api/forecasts?' + q.toString());
         const data = await res.json();
-        if (!data.success || !(data.rows || []).length) {
-            tbody.innerHTML = `<tr><td colspan="7" style="padding:18px; text-align:center; color:var(--text-muted);">${data.error || 'No matching forecasts.'}</td></tr>`;
+        if (!res.ok || !data.success || !(data.rows || []).length) {
+            tbody.innerHTML = `<tr><td colspan="7" style="padding:18px; text-align:center; color:var(--text-muted);">${window.escapeHtml(data.error || 'No matching forecasts.')}</td></tr>`;
             document.getElementById('p14-count-label').textContent = '0 stocks';
             return;
         }
-        document.getElementById('p14-count-label').textContent = `${data.total} stocks · ${data.data_quality || 'DELAYED_5M_YAHOO'}`;
+        const rowQuality = data.data_quality || (data.rows[0] && data.rows[0].data_quality) || 'N/A';
+        document.getElementById('p14-count-label').textContent = `${data.total} stocks · ${rowQuality}`;
         tbody.innerHTML = data.rows.map(r => {
             const h = r.horizons || {};
             return `<tr style="border-bottom:1px solid var(--border);">
-                <td style="padding:9px 12px; font-weight:700; color:var(--text);">${r.symbol}</td>
+                <td style="padding:9px 12px; font-weight:700; color:var(--text);">${window.escapeHtml(r.symbol)}</td>
                 <td style="padding:9px 12px; color:var(--text);">₹${Number(r.current_price || 0).toFixed(2)}</td>
                 <td style="padding:9px 12px;">${dirBadge(h['30M'])}</td>
                 <td style="padding:9px 12px;">${dirBadge(h['1H'])}</td>
                 <td style="padding:9px 12px;">${dirBadge(h['2H'])}</td>
                 <td style="padding:9px 12px;">${dirBadge(h['3H'])}</td>
-                <td style="padding:9px 12px; font-size:11px; color:#f59e0b; font-weight:600;">${r.reliability}</td>
+                <td style="padding:9px 12px; font-size:11px; color:#f59e0b; font-weight:600;">${window.escapeHtml(r.reliability || '—')}</td>
             </tr>`;
         }).join('');
     } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="7" style="padding:18px; text-align:center; color:#ef4444;">Failed to load forecasts: ${e}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="padding:18px; text-align:center; color:#ef4444;">Failed to load forecasts: ${window.escapeHtml(e.message || e)}</td></tr>`;
     }
 }
 

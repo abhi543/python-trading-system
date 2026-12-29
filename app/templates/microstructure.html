@@ -38,36 +38,46 @@
 
 <script>
 async function loadP23() {
-    const d = await fetch('/api/microstructure/v2/overview').then(r => r.json());
-    if (!d.success) return;
-    document.getElementById('p23-sub').textContent =
-        `${d.total_stocks} stocks · ${d.trading_days} IST trading days · last bar: ${d.last_data_timestamp_utc}`;
-    const c = d.capabilities || {};
-    document.getElementById('p23-caps').innerHTML = [
-        ['Level 1 Quotes', (c.level_1_quotes||{}).status || 'UNAVAILABLE'],
-        ['Level 2 Order Book', (c.level_2_order_book||{}).status || 'UNAVAILABLE'],
-        ['Trade-Level Ticks', (c.trade_level_ticks||{}).status || 'UNAVAILABLE'],
-        ['Buy/Sell Pressure', (c.buy_sell_pressure||{}).status || 'PROXY_OHLCV'],
-    ].map(([k, v]) => `<div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
-        <div style="font-size:11px; color:var(--text-muted);">${k}</div>
-        <div style="font-size:12px; font-weight:700; color:#f59e0b; margin-top:3px;">${v}</div>
-    </div>`).join('');
+    try {
+        const r = await fetch('/api/microstructure/v2/overview');
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.success) throw new Error(d.error || d.message || `HTTP ${r.status}`);
+        document.getElementById('p23-sub').textContent =
+            `${d.total_stocks} stocks · ${d.trading_days} IST trading days · last bar: ${d.last_data_timestamp_utc}`;
+        const c = d.capabilities || {};
+        document.getElementById('p23-caps').innerHTML = [
+            ['Level 1 Quotes', (c.level_1_quotes||{}).status || 'UNAVAILABLE'],
+            ['Level 2 Order Book', (c.level_2_order_book||{}).status || 'UNAVAILABLE'],
+            ['Trade-Level Ticks', (c.trade_level_ticks||{}).status || 'UNAVAILABLE'],
+            ['Buy/Sell Pressure', (c.buy_sell_pressure||{}).status || 'PROXY_OHLCV'],
+        ].map(([k, v]) => `<div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
+            <div style="font-size:11px; color:var(--text-muted);">${window.escapeHtml(k)}</div>
+            <div style="font-size:12px; font-weight:700; color:#f59e0b; margin-top:3px;">${window.escapeHtml(v)}</div>
+        </div>`).join('');
 
-    document.getElementById('p23-tbody').innerHTML = (d.stocks || []).map(s => {
-        const lq = s.liquidity || {};
-        const vp = s.volume_profile || {};
-        const pr = s.pressure_proxy || {};
-        const eq = s.entry_quality || {};
-        return `<tr style="border-bottom:1px solid var(--border);">
-            <td style="padding:8px 12px; font-weight:700; color:var(--text);">${s.symbol}</td>
-            <td style="padding:8px 12px; color:var(--text);">${lq.classification} (${lq.score})</td>
-            <td style="padding:8px 12px; color:var(--text);">₹${s.session_vwap} (${s.vwap_dist_pct}%)</td>
-            <td style="padding:8px 12px; color:var(--text-muted);">₹${vp.poc} / ${vp.vah} / ${vp.val}</td>
-            <td style="padding:8px 12px; color:var(--text-muted);">${pr.buy_pressure_pct}% / ${pr.sell_pressure_pct}%</td>
-            <td style="padding:8px 12px; color:#10b981; font-weight:600;">${eq.outcome} (${eq.ENTRY_QUALITY_SCORE})</td>
-            <td style="padding:8px 12px; color:#f59e0b;">UNAVAILABLE</td>
-        </tr>`;
-    }).join('');
+        document.getElementById('p23-tbody').innerHTML = (d.stocks || []).map(s => {
+            const lq = s.liquidity || {};
+            const vp = s.volume_profile || {};
+            const pr = s.pressure_proxy || {};
+            const eq = s.entry_quality || {};
+            const vpTxt = (vp.poc != null) ? `₹${vp.poc} / ${vp.vah ?? '—'} / ${vp.val ?? '—'}` : '—';
+            const prTxt = (pr.buy_pressure_pct != null && pr.sell_pressure_pct != null) ? `${pr.buy_pressure_pct}% / ${pr.sell_pressure_pct}%` : '—';
+            const eqCol = ['REJECT', 'LOW_QUALITY', 'INSUFFICIENT_DATA'].includes(eq.outcome) ? '#ef4444' : '#10b981';
+            const l2 = (s.order_book && s.order_book.status) || 'UNAVAILABLE';
+            return `<tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:8px 12px; font-weight:700; color:var(--text);">${window.escapeHtml(s.symbol)}</td>
+                <td style="padding:8px 12px; color:var(--text);">${window.escapeHtml(lq.classification)} (${window.escapeHtml(lq.score)})</td>
+                <td style="padding:8px 12px; color:var(--text);">₹${window.escapeHtml(s.session_vwap)} (${window.escapeHtml(s.vwap_dist_pct)}%)</td>
+                <td style="padding:8px 12px; color:var(--text-muted);">${window.escapeHtml(vpTxt)}</td>
+                <td style="padding:8px 12px; color:var(--text-muted);">${window.escapeHtml(prTxt)}</td>
+                <td style="padding:8px 12px; color:${eqCol}; font-weight:600;">${window.escapeHtml(eq.outcome)} (${window.escapeHtml(eq.ENTRY_QUALITY_SCORE)})</td>
+                <td style="padding:8px 12px; color:#f59e0b;">${window.escapeHtml(l2)}</td>
+            </tr>`;
+        }).join('');
+    } catch (e) {
+        document.getElementById('p23-sub').textContent = 'Microstructure unavailable: ' + (e.message || e);
+        document.getElementById('p23-tbody').innerHTML = `<tr><td colspan="7" style="padding:18px; text-align:center; color:#ef4444;">Failed to load microstructure: ${window.escapeHtml(e.message || e)}</td></tr>`;
+    }
 }
 document.addEventListener('DOMContentLoaded', loadP23);
 </script>

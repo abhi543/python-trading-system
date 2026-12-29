@@ -80,6 +80,7 @@ def _baseline_predictions(
     train_y_cls: np.ndarray,
     X_mom: np.ndarray,
     n_rows: int,
+    mom_std: float | None = None,
 ) -> dict[str, tuple[np.ndarray, np.ndarray]]:
     """Return {name: (probs[n,3], pred_ret[n])} for 3 simple baselines."""
     # Empirical class frequencies from train split only
@@ -95,8 +96,10 @@ def _baseline_predictions(
     hm_probs = np.tile(freq, (n_rows, 1))
     hm_ret = np.full(n_rows, mean_ret)
 
-    # 3. simple_momentum (uses only past 5-bar/6-bar return if present)
-    mom_std = max(float(np.nanstd(X_mom)), 1e-4)
+    # 3. simple_momentum (uses only past 5-bar/6-bar return if present; std fitted on train split)
+    if mom_std is None:
+        mom_std = float(np.nanstd(X_mom))
+    mom_std = max(mom_std if np.isfinite(mom_std) else 0.0, 1e-4)
     z = np.clip(np.nan_to_num(X_mom, nan=0.0) / mom_std, -2.0, 2.0)
     p_up = np.clip(0.33 + 0.12 * z, 0.05, 0.85)
     p_dn = np.clip(0.33 - 0.12 * z, 0.05, 0.85)
@@ -222,8 +225,10 @@ def run_multi_horizon_training(
         y_ret_tr, y_ret_va, y_ret_te = y_ret[tr_idx], y_ret[va_idx], y_ret[te_idx]
         y_cls_tr, y_cls_va, y_cls_te = y_cls[tr_idx], y_cls[va_idx], y_cls[te_idx]
 
-        # 1. Baselines on test split
-        baselines_te = _baseline_predictions(y_ret_tr, y_cls_tr, mom_all[te_idx], len(te_idx))
+        # 1. Baselines on val (for unbiased model selection) and test split (for reporting)
+        train_mom_std = float(np.nanstd(mom_all[tr_idx]))
+        baselines_va = _baseline_predictions(y_ret_tr, y_cls_tr, mom_all[va_idx], len(va_idx), mom_std=train_mom_std)
+        baselines_te = _baseline_predictions(y_ret_tr, y_cls_tr, mom_all[te_idx], len(te_idx), mom_std=train_mom_std)
         results: dict[str, Any] = {}
         for bname, (bp, br) in baselines_te.items():
             # Simple symmetric baseline residual band from train split std
@@ -237,9 +242,11 @@ def run_multi_horizon_training(
                 'temperature': 1.0,
             }
 
-        # 2. ML candidates — fit on train, calibrate & estimate residual intervals on val, score on test
+        # 2. ML candidates — fit on train, select on validation log_loss, calibrate & report on test
         best_model_name = 'baseline_historical_mean'
-        best_log_loss = results['baseline_historical_mean']['direction']['log_loss']
+        best_val_log_loss = evaluate_direction_metrics(
+            y_cls_va, baselines_va['baseline_historical_mean'][0]
+        )['log_loss']
         fitted_pack: dict[str, Any] = {}
 
         for mname, (clf, reg) in _build_ml_candidates().items():
@@ -249,6 +256,7 @@ def run_multi_horizon_training(
             final_clf = clf[-1] if isinstance(clf, Pipeline) else clf
             va_probs_raw = _align_probs(final_clf, clf.predict_proba(X_va))
             te_probs_raw = _align_probs(final_clf, clf.predict_proba(X_te))
+            va_dir_metrics = evaluate_direction_metrics(y_cls_va, va_probs_raw)
             te_probs_cal, temp = calibrate_probabilities_chronological(va_probs_raw, y_cls_va, te_probs_raw)
 
             va_ret_pred = reg.predict(X_va)
@@ -263,6 +271,7 @@ def run_multi_horizon_training(
             )
             results[mname] = {
                 'direction': dir_metrics,
+                'val_log_loss': va_dir_metrics['log_loss'],
                 'regression': reg_metrics,
                 'calibrated': True,
                 'temperature': temp,
@@ -271,8 +280,8 @@ def run_multi_horizon_training(
             }
             fitted_pack[mname] = (clf, reg, final_clf, temp, q10_r, q90_r)
 
-            if dir_metrics['log_loss'] < best_log_loss:
-                best_log_loss = dir_metrics['log_loss']
+            if va_dir_metrics['log_loss'] < best_val_log_loss:
+                best_val_log_loss = va_dir_metrics['log_loss']
                 best_model_name = mname
 
         # Choose best model for generating latest forecasts (fallback: historical mean if ML lost)

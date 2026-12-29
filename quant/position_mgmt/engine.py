@@ -82,6 +82,33 @@ class PositionManagementEngine:
             tick = platform_config.get().stop_loss_tick_size
             side_u = side.upper()
             is_long = side_u in ('BUY', 'LONG')
+            if not math.isfinite(entry_price) or entry_price <= 0:
+                rec: dict[str, Any] = {
+                    'decision_id': f'pm-{uuid.uuid4().hex[:10]}',
+                    'position_id': position_id,
+                    'symbol': symbol.upper(),
+                    'side': side_u,
+                    'decision': 'HOLD',
+                    'reason': f'Invalid entry_price ({entry_price}); must be finite and > 0',
+                    'supporting_indicators': ['invalid_entry_price'],
+                    'entry_price': entry_price,
+                    'current_price': round(current_price, 2) if math.isfinite(current_price) else current_price,
+                    'remaining_qty': int(remaining_qty),
+                    'unrealized_pnl_inr': 0.0,
+                    'move_pct': 0.0,
+                    'mfe_pct': 0.0,
+                    'mae_pct': 0.0,
+                    'initial_stop_loss': round(initial_stop_loss, 2),
+                    'current_stop_loss': round(current_stop_loss, 2),
+                    'proposed_stop_loss': round(current_stop_loss, 2),
+                    'proposed_qty': 0,
+                    'target_price': round(target_price, 2),
+                    'risk_validation': 'VETOED' if risk_veto else 'PASS',
+                    'execution_mode': 'PAPER_SHADOW',
+                    'timestamp_utc': _now(),
+                }
+                self._audit_log.append(rec)
+                return rec
             hi = max(float(highest_price or current_price), current_price, entry_price)
             lo = min(float(lowest_price or current_price), current_price, entry_price)
 
@@ -148,7 +175,7 @@ class PositionManagementEngine:
             # Thesis reversal or severe AI deterioration
             if thesis_reversed:
                 return _emit('FULL_EXIT', 'Original trading thesis reversed by market structure', proposed_qty=remaining_qty, supporting=['thesis_reversed'])
-            if ai_confidence_drop >= self.cfg.ai_exit_warning_drop and move_pct < 0:
+            if ai_confidence_drop >= self.cfg.ai_exit_warning_drop and move_pct < 0 and remaining_qty > 0:
                 return _emit('REDUCE', f'AI confidence deteriorated ({ai_confidence_drop:.2f}) while in drawdown', proposed_qty=max(1, remaining_qty // 2), supporting=['ai_deterioration'])
 
             # Partial profit booking (idempotent per position milestone)
@@ -177,8 +204,9 @@ class PositionManagementEngine:
             if holding_minutes >= self.cfg.max_holding_minutes and abs(move_pct) < 0.30:
                 return _emit('FULL_EXIT', f'Holding limit ({holding_minutes}m) reached with stalled move', proposed_qty=remaining_qty, supporting=['time_stop'])
 
-            # Optional scale-in ONLY when explicitly approved by Risk + Allocation engines
-            if add_qty_approved and move_pct > 0.8 and regime_label.upper() in ('STRONG_BULLISH', 'STRONG_BEARISH'):
+            # Optional scale-in ONLY when explicitly approved by Risk + Allocation engines and regime aligns with side
+            expected_add_regime = 'STRONG_BULLISH' if is_long else 'STRONG_BEARISH'
+            if add_qty_approved and move_pct > 0.8 and regime_label.upper() == expected_add_regime:
                 return _emit('ADD_QUANTITY', 'Scale-in approved by Risk & Allocation engines', proposed_qty=1, supporting=['risk_allocation_approved'])
 
             return _emit('HOLD', 'Position tracking normally within stop/target parameters', supporting=['normal_hold'])

@@ -3285,7 +3285,7 @@
             use_ai_filter: (typeof currentStrictAiMode !== 'undefined' ? currentStrictAiMode : false),
             scan_mode: document.getElementById('bot-scan-mode')?.value || 'TOP_200_TURNOVER',
             single_symbol: document.getElementById('bot-symbol')?.value?.trim()?.toUpperCase() || 'RELIANCE.NS',
-            strategy: 'AUTO_ENSEMBLE',
+            strategy: document.getElementById('bot-strategy')?.value || 'AUTO_ENSEMBLE',
             allocation_per_trade: parseFloat(document.getElementById('bot-allocation')?.value) || 500,
             max_positions: (document.getElementById('bot-max-positions') && !isNaN(parseInt(document.getElementById('bot-max-positions').value))) ? parseInt(document.getElementById('bot-max-positions').value) : 0,
             interval_seconds: 60,
@@ -5275,12 +5275,102 @@
         }
     }
 
+    async function globalStopBothBots() {
+        try {
+            if (typeof closeAlphaMoreMenu === 'function') closeAlphaMoreMenu();
+            const res = await fetch('/api/bot/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success !== false) {
+                if (typeof setBotActiveState === 'function') setBotActiveState(false);
+                if (data.status && typeof updateBotUI === 'function') updateBotUI(data.status);
+                showToast('Alpha AI bot halted.', 'warning');
+            } else {
+                showToast(data.message || data.error || `Failed to halt bot (HTTP ${res.status})`, 'error');
+            }
+        } catch (e) {
+            showToast('Failed to reach server to halt bot: ' + e.message, 'error');
+        }
+    }
+
+    function toggleCalImportDrawer() {
+        const drawer = document.getElementById('cal-import-drawer');
+        if (drawer) drawer.classList.toggle('open');
+    }
+
+    function handleCalCsvFile(input) {
+        const file = input?.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const bulk = document.getElementById('cal-imp-bulk');
+            if (bulk) bulk.value = String(e.target?.result || '');
+            showToast(`Loaded CSV: ${file.name}. Click "Import Bulk" to apply.`, 'info');
+        };
+        reader.readAsText(file);
+    }
+
+    function clearImportedDayPnl() {
+        try { localStorage.removeItem('cal_imported_day_pnl_v1'); } catch (e) {}
+        showToast('Imported Day P&L entries cleared.', 'info');
+        if (typeof loadDailyCalendar === 'function') loadDailyCalendar(true);
+    }
+
+    function saveSingleImportedDayPnl() {
+        const date = document.getElementById('cal-imp-date')?.value;
+        const pnl = parseFloat(document.getElementById('cal-imp-pnl')?.value);
+        const trades = parseInt(document.getElementById('cal-imp-trades')?.value || '1', 10);
+        const charges = parseFloat(document.getElementById('cal-imp-charges')?.value || '0');
+        if (!date || isNaN(pnl)) {
+            showToast('Please enter a valid date and Net Day P&L.', 'warning');
+            return;
+        }
+        try {
+            const map = JSON.parse(localStorage.getItem('cal_imported_day_pnl_v1') || '{}');
+            map[date] = { net_pnl: pnl, trades: isNaN(trades) ? 1 : trades, charges: isNaN(charges) ? 0 : charges };
+            localStorage.setItem('cal_imported_day_pnl_v1', JSON.stringify(map));
+            showToast(`Imported Day P&L for ${date}.`, 'success');
+            if (typeof loadDailyCalendar === 'function') loadDailyCalendar(true);
+        } catch (e) {
+            showToast('Failed to save imported Day P&L: ' + e.message, 'error');
+        }
+    }
+
+    function importBulkDayPnl() {
+        const raw = document.getElementById('cal-imp-bulk')?.value || '';
+        const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        if (!lines.length) {
+            showToast('Paste at least one line in bulk import.', 'warning');
+            return;
+        }
+        let count = 0;
+        try {
+            const map = JSON.parse(localStorage.getItem('cal_imported_day_pnl_v1') || '{}');
+            for (const line of lines) {
+                const parts = line.split(',').map(p => p.trim());
+                if (parts.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(parts[0])) continue;
+                const pnl = parseFloat(parts[1]);
+                if (isNaN(pnl)) continue;
+                map[parts[0]] = {
+                    net_pnl: pnl,
+                    trades: parseInt(parts[2] || '1', 10) || 1,
+                    charges: parseFloat(parts[3] || '0') || 0
+                };
+                count++;
+            }
+            localStorage.setItem('cal_imported_day_pnl_v1', JSON.stringify(map));
+            showToast(`Imported ${count} Day P&L row(s).`, count > 0 ? 'success' : 'warning');
+            if (typeof loadDailyCalendar === 'function') loadDailyCalendar(true);
+        } catch (e) {
+            showToast('Bulk import failed: ' + e.message, 'error');
+        }
+    }
+
     function showToast(msg, type = 'info') {
         const container = document.getElementById('toast-container');
         if (!container) return;
         const toast = document.createElement('div');
         toast.className = `toast toast-${type}`;
-        toast.innerHTML = msg;
+        toast.textContent = String(msg ?? '');
         container.appendChild(toast);
         setTimeout(() => toast.remove(), 4000);
     }

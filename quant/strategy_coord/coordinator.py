@@ -75,6 +75,9 @@ def score_and_rank_strategies(
         if p_cls == 'STRONG_PERFORMER':
             score += 15.0
             reasons.append('Validated strong performer')
+        elif p_cls == 'CONSISTENT_PERFORMER':
+            score += 8.0
+            reasons.append('Validated consistent performer')
         elif p_cls == 'UNDERPERFORMER':
             score -= 20.0
             reasons.append('Historical underperformer')

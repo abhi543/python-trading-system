@@ -1,6 +1,7 @@
 """Centralized Realized Performance, Risk & Cost Analytics (Phase 21)."""
 from __future__ import annotations
 
+import math
 from typing import Any
 import numpy as np
 
@@ -33,13 +34,23 @@ def compute_performance_metrics(trades: list[dict[str, Any]] | None) -> dict[str
             'note': 'No closed trades recorded yet (never fabricated).',
         }
 
+    def _safe_float(val: Any, default: float = 0.0) -> float:
+        if val is None:
+            return default
+        try:
+            f = float(val)
+        except (TypeError, ValueError):
+            return default
+        return f if math.isfinite(f) else default
+
     gross_list = []
     cost_list = []
     net_list = []
     for t in closed:
-        g = float(t.get('gross_pnl', t.get('pnl', 0.0)) or 0.0)
-        c = float(t.get('charges', t.get('fees', 0.0)) or 0.0)
-        net = float(t.get('net_pnl', g - c))
+        g = _safe_float(t.get('gross_pnl', t.get('pnl', 0.0)), 0.0)
+        c = _safe_float(t.get('charges', t.get('fees', 0.0)), 0.0)
+        raw_net = t.get('net_pnl')
+        net = _safe_float(raw_net, g - c) if raw_net is not None else (g - c)
         gross_list.append(g)
         cost_list.append(c)
         net_list.append(net)

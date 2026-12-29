@@ -3,6 +3,7 @@ Final 10-Check Trade Approval Engine (Phase 10).
 Decisions: APPROVED, APPROVED_WITH_CAUTION, REJECTED, WAIT_FOR_BETTER_ENTRY.
 HARD RULE: High AI confidence NEVER overrides a risk-control rejection!
 """
+import math
 from typing import Any
 
 from quant.models.config import IntradayCostConfig
@@ -43,11 +44,21 @@ def evaluate_trade_approval(
     if not dq_ok:
         hard_rejects.append(f'Stale or invalid market data ({data_quality_status})')
 
-    # 2. Entry & Stop-loss validity
-    sl_ok = entry_price > 0 and stop_loss > 0 and target_price > 0 and abs(entry_price - stop_loss) >= 0.05
+    # 2. Entry & Stop-loss validity (incl. direction for side)
+    side = 'LONG' if target_price >= entry_price else 'SHORT'
+    prices_finite = math.isfinite(entry_price) and math.isfinite(stop_loss) and math.isfinite(target_price)
+    sl_dir_ok = (stop_loss < entry_price) if side == 'LONG' else (stop_loss > entry_price)
+    sl_ok = (
+        prices_finite
+        and entry_price > 0
+        and stop_loss > 0
+        and target_price > 0
+        and sl_dir_ok
+        and abs(entry_price - stop_loss) >= 0.05
+    )
     checks['stop_loss_available'] = {'passed': sl_ok}
     if not sl_ok:
-        hard_rejects.append('Valid entry, stop-loss, and target levels required')
+        hard_rejects.append('Valid entry, stop-loss (correct direction for side), and target levels required')
 
     # 3. Portfolio & daily risk guard
     guard = evaluate_portfolio_and_daily_guard(
@@ -61,16 +72,9 @@ def evaluate_trade_approval(
     if guard['risk_restricted']:
         hard_rejects.extend(guard['restrictions'])
 
-    # 4. Sector exposure cap
+    # 4. Position sizing (needed before sector cap check so proposed notional is included)
     cur_sec_exp = guard['sector_exposure_rs'].get(sector, 0.0)
     cur_sym_exp = guard['stock_exposure_rs'].get(symbol, 0.0)
-    max_sec_rs = prof.total_capital * (prof.max_sector_exposure_pct / 100.0)
-    sec_ok = cur_sec_exp < max_sec_rs
-    checks['sector_exposure'] = {'passed': sec_ok, 'current_rs': cur_sec_exp, 'limit_rs': round(max_sec_rs, 2)}
-    if not sec_ok:
-        hard_rejects.append(f'Sector {sector} exposure limit reached (₹{cur_sec_exp:,.0f}/₹{max_sec_rs:,.0f})')
-
-    # 5. Position sizing
     available_cap = max(0.0, prof.total_capital - guard['total_exposure_rs'])
     sizing = calculate_intelligent_position_size(
         entry_price=entry_price,
@@ -85,8 +89,22 @@ def evaluate_trade_approval(
     if not sizing['eligible']:
         hard_rejects.append(sizing['reason'])
 
+    # 5. Sector exposure cap (includes proposed trade notional)
+    max_sec_rs = prof.total_capital * (prof.max_sector_exposure_pct / 100.0)
+    proposed_notional = max(0, sizing['quantity']) * max(0.0, entry_price if math.isfinite(entry_price) else 0.0)
+    projected_sec_exp = cur_sec_exp + proposed_notional
+    sec_ok = (cur_sec_exp < max_sec_rs) and (projected_sec_exp <= max_sec_rs)
+    checks['sector_exposure'] = {
+        'passed': sec_ok,
+        'current_rs': cur_sec_exp,
+        'proposed_notional_rs': round(proposed_notional, 2),
+        'projected_rs': round(projected_sec_exp, 2),
+        'limit_rs': round(max_sec_rs, 2),
+    }
+    if not sec_ok:
+        hard_rejects.append(f'Sector {sector} exposure limit reached (₹{projected_sec_exp:,.0f}/₹{max_sec_rs:,.0f})')
+
     # 6. Risk-to-reward & net profitability after costs
-    side = 'LONG' if target_price >= entry_price else 'SHORT'
     qty = sizing['quantity']
     gross_risk = abs(entry_price - stop_loss) * max(qty, 1)
     gross_reward = abs(target_price - entry_price) * max(qty, 1)

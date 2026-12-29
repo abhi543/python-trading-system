@@ -7,8 +7,10 @@
 
     <!-- Apply saved theme before paint to prevent flash -->
     <script>
+        window.escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         (function() {
-            const savedTheme = localStorage.getItem('theme_mode') || 'dark';
+            let savedTheme = 'dark';
+            try { savedTheme = localStorage.getItem('theme_mode') || 'dark'; } catch (e) {}
             document.documentElement.setAttribute('data-theme', savedTheme);
         })();
     </script>
@@ -429,7 +431,7 @@
            THEME, SIDEBAR & TRADING MODE
            ====================================================================== */
         function syncThemeUI() {
-            const theme = document.documentElement.getAttribute('data-theme') || 'dark';
+            const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
             const sun = document.getElementById('theme-icon-sun');
             const moon = document.getElementById('theme-icon-moon');
             if (sun && moon) {
@@ -442,7 +444,7 @@
             const cur = document.documentElement.getAttribute('data-theme') || 'dark';
             const next = cur === 'dark' ? 'light' : 'dark';
             document.documentElement.setAttribute('data-theme', next);
-            localStorage.setItem('theme_mode', next);
+            try { localStorage.setItem('theme_mode', next); } catch (e) {}
             syncThemeUI();
             window.dispatchEvent(new CustomEvent('theme-changed', { detail: { theme: next } }));
         }
@@ -451,7 +453,7 @@
             const sidebar = document.getElementById('app-sidebar');
             if (!sidebar) return;
             const collapsed = sidebar.classList.toggle('collapsed');
-            localStorage.setItem('sidebar_collapsed', collapsed ? '1' : '0');
+            try { localStorage.setItem('sidebar_collapsed', collapsed ? '1' : '0'); } catch (e) {}
         }
 
         function toggleMobileSidebar() {
@@ -465,7 +467,7 @@
             if (mode === 'live') {
                 window.showGlobalToast('PAPER SIMULATION ONLY — live broker execution is disabled until Kite/Upstox API integration.', 'warning');
             }
-            localStorage.setItem('trading_mode', 'paper');
+            try { localStorage.setItem('trading_mode', 'paper'); } catch (e) {}
             document.body.classList.remove('trading-mode-live');
             const pBtn = document.getElementById('mode-btn-paper');
             const lBtn = document.getElementById('mode-btn-live');
@@ -525,6 +527,11 @@
                     if (sideDot) { sideDot.style.background = color; sideDot.style.boxShadow = `0 0 8px ${color}`; }
                     if (label) label.textContent = `${ms} ms`;
                     if (sideLabel) sideLabel.textContent = `Online · ${ms}ms`;
+                } else {
+                    if (dot) { dot.style.background = 'var(--danger)'; dot.style.boxShadow = '0 0 8px var(--danger)'; }
+                    if (sideDot) { sideDot.style.background = 'var(--danger)'; sideDot.style.boxShadow = '0 0 8px var(--danger)'; }
+                    if (label) label.textContent = `HTTP ${res.status}`;
+                    if (sideLabel) sideLabel.textContent = `Degraded · ${res.status}`;
                 }
             } catch (e) {
                 if (dot) { dot.style.background = 'var(--danger)'; dot.style.boxShadow = '0 0 8px var(--danger)'; }
@@ -586,12 +593,12 @@
                 return;
             }
             container.innerHTML = list.map(item => {
-                const sym = typeof item === 'string' ? item : item.symbol;
-                const name = typeof item === 'string' ? 'NSE Equity' : (item.name || 'NSE Equity');
+                const sym = String(typeof item === 'string' ? item : (item.symbol || ''));
+                const name = String(typeof item === 'string' ? 'NSE Equity' : (item.name || 'NSE Equity'));
                 return `
-                    <button type="button" class="sidebar-item" onclick="pickCtrlKSymbol('${sym}')" style="justify-content: space-between;">
-                        <span style="font-family: var(--font-mono); font-weight: 700; color: var(--text);">${sym.replace('.NS', '')}</span>
-                        <span style="font-size: 12px; color: var(--text-muted);">${name}</span>
+                    <button type="button" class="sidebar-item" data-sym="${window.escapeHtml(sym)}" onclick="pickCtrlKSymbol(this.dataset.sym)" style="justify-content: space-between;">
+                        <span style="font-family: var(--font-mono); font-weight: 700; color: var(--text);">${window.escapeHtml(sym.replace('.NS', ''))}</span>
+                        <span style="font-size: 12px; color: var(--text-muted);">${window.escapeHtml(name)}</span>
                     </button>
                 `;
             }).join('');
@@ -621,14 +628,19 @@
         async function executeHaltAll() {
             const btn = document.getElementById('confirm-halt-exec-btn');
             if (btn) btn.disabled = true;
-            localStorage.setItem('nifty_bot_active', 'false');
+            try { localStorage.setItem('nifty_bot_active', 'false'); } catch (e) {}
             window.dispatchEvent(new CustomEvent('both-bots-stopped'));
             if (typeof setBotActiveState === 'function') {
                 try { setBotActiveState(false, false); } catch (e) {}
             }
             try {
-                await fetch('/api/bot/stop-all', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-                showGlobalToast('Alpha bot halted.', 'warning');
+                const res = await fetch('/api/bot/stop-all', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success) {
+                    showGlobalToast('Alpha bot halted.', 'warning');
+                } else {
+                    showGlobalToast(data.message || data.error || `Halt failed (HTTP ${res.status})`, 'error');
+                }
             } catch (e) {
                 showGlobalToast('Bots halted locally.', 'warning');
             } finally {
@@ -660,7 +672,7 @@
 
         window.triggerCompleteReset = async function(deskOverride) {
             const path = window.location.pathname;
-            const desk = deskOverride || (path === '/' ? 'terminal' : 'alpha');
+            const desk = deskOverride || ((path === '/' || path === '/api/index') ? 'terminal' : 'alpha');
 
             try {
                 localStorage.removeItem('nifty_active_holdings_v3');
@@ -676,9 +688,11 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ desk })
                 });
-                const data = await res.json();
-                if (data.success || res.ok) {
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success) {
                     showGlobalToast('Complete reset completed. Capital restored.', 'success');
+                } else {
+                    showGlobalToast(data.message || data.error || `Reset failed (HTTP ${res.status})`, 'error');
                 }
             } catch (e) {
                 showGlobalToast('Reset error: ' + e.message, 'error');
@@ -711,13 +725,17 @@
             group.style.display = shouldOpen ? '' : 'none';
             if (chevron) chevron.style.transform = shouldOpen ? 'rotate(0deg)' : 'rotate(-90deg)';
             if (btn) btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
-            localStorage.setItem('sidebar_research_collapsed', shouldOpen ? '0' : '1');
+            try { localStorage.setItem('sidebar_research_collapsed', shouldOpen ? '0' : '1'); } catch (e) {}
         }
 
         function initResearchGroup() {
-            const researchPaths = ['/market', '/risk', '/data-health', '/adaptive', '/signals', '/execution', '/strategy'];
+            const researchPaths = [
+                '/market', '/risk', '/data-health', '/adaptive', '/signals', '/execution', '/strategy',
+                '/risk-center', '/execution-desk', '/portfolio', '/positions', '/performance', '/coordinator', '/microstructure'
+            ];
             const isResearchPage = researchPaths.includes(window.location.pathname);
-            const savedCollapsed = localStorage.getItem('sidebar_research_collapsed') === '1';
+            let savedCollapsed = false;
+            try { savedCollapsed = localStorage.getItem('sidebar_research_collapsed') === '1'; } catch (e) {}
             // Keep open if user is currently on a Research page; otherwise respect saved state
             if (isResearchPage) {
                 toggleResearchGroup(true);
@@ -727,12 +745,18 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            if (localStorage.getItem('sidebar_collapsed') === '1') {
+            let sidebarCollapsed = false;
+            let tradingMode = 'paper';
+            try {
+                sidebarCollapsed = localStorage.getItem('sidebar_collapsed') === '1';
+                tradingMode = localStorage.getItem('trading_mode') || 'paper';
+            } catch (e) {}
+            if (sidebarCollapsed) {
                 const sb = document.getElementById('app-sidebar');
                 if (sb) sb.classList.add('collapsed');
             }
             initResearchGroup();
-            setTradingMode(localStorage.getItem('trading_mode') || 'paper');
+            setTradingMode(tradingMode);
             syncThemeUI();
             updateMarketStatusChip();
             setInterval(updateMarketStatusChip, 30000);

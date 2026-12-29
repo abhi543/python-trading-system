@@ -86,9 +86,19 @@ def microstructure_page():
 
 @views_bp.route('/debug-env')
 def debug_env():
-    if any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME')):
+    from flask import current_app, request
+    in_prod = (
+        any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME'))
+        or os.environ.get('FLASK_ENV', '').lower() == 'production'
+    )
+    dev_enabled = (
+        current_app.debug
+        or os.environ.get('FLASK_ENV', '').lower() == 'development'
+        or os.environ.get('DEBUG', '') in ('1', 'true', 'True')
+    )
+    is_local = request.remote_addr in ('127.0.0.1', '::1')
+    if in_prod or not dev_enabled or not is_local:
         return jsonify({"error": "Not available in production"}), 404
-    from flask import request
     return jsonify({k: str(v) for k, v in request.environ.items() if 'VERCEL' in k or 'PATH' in k or 'REQUEST_URI' in k})
 
 @views_bp.route('/health')

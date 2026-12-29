@@ -37,36 +37,44 @@
 
 <script>
 async function loadP22() {
-    const d = await fetch('/api/coordination/v2/overview').then(r => r.json());
-    if (!d.success) return;
-    const mc = d.market_regime || {};
-    const nt = d.no_trade || {};
-    document.getElementById('p22-sub').textContent =
-        `Regime: ${mc.regime_label || 'UNCERTAIN'} · Volatility: ${mc.volatility_state || '—'} · No-Trade Triggered: ${nt.no_trade ? 'YES' : 'NO'}`;
-    document.getElementById('p22-regime').innerHTML = `
-        <div style="font-size:11px; color:var(--text-muted); font-weight:600;">CURRENT REGIME &amp; NO-TRADE CHECK</div>
-        <div style="font-size:20px; font-weight:800; color:var(--text); margin:4px 0;">${mc.regime_label || 'UNCERTAIN'}</div>
-        <div style="font-size:11px; color:var(--text-muted);">Confidence: ${((mc.confidence||0)*100).toFixed(0)}% · Trend strength: ${mc.trend_strength || 0}%</div>
-        <div style="font-size:11px; color:#f59e0b; margin-top:6px;">${(nt.reasons || []).length ? nt.reasons.join(' · ') : 'No hard NO_TRADE gate active (practice warning: <30d data).'}</div>
-    `;
-    const trs = (d.recent_transitions || []).slice().reverse();
-    document.getElementById('p22-transitions').innerHTML = `
-        <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">RECENT REGIME TRANSITIONS</div>
-        ${trs.length ? trs.map(t => `<div style="font-size:11px; padding:4px 0; border-bottom:1px solid var(--border); color:var(--text-muted);">
-            <strong style="color:var(--text);">${t.from_state} → ${t.to_state}</strong> (${t.event_type})
-        </div>`).join('') : '<div style="font-size:11px; color:var(--text-muted);">No recent transitions.</div>'}
-    `;
-    document.getElementById('p22-tbody').innerHTML = (d.ranked_strategies || []).map(s => {
-        const col = s.role === 'PRIMARY_STRATEGY' ? '#10b981' : (s.role === 'DISABLED_STRATEGY' ? '#ef4444' : '#f59e0b');
-        return `<tr style="border-bottom:1px solid var(--border);">
-            <td style="padding:9px 12px; font-weight:700; color:var(--text);">${s.name}</td>
-            <td style="padding:9px 12px; color:var(--text-muted);">${s.correlation_family}</td>
-            <td style="padding:9px 12px; color:var(--text);">${s.suitability_score} / 100</td>
-            <td style="padding:9px 12px; font-weight:700; color:${col};">${s.role}</td>
-            <td style="padding:9px 12px; color:var(--text-muted);">${(s.recommended_weight_cap*100).toFixed(0)}%</td>
-            <td style="padding:9px 12px; color:var(--text-muted);">${s.performance_classification}</td>
-        </tr>`;
-    }).join('');
+    try {
+        const r = await fetch('/api/coordination/v2/overview');
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.success) throw new Error(d.error || d.message || `HTTP ${r.status}`);
+        const mc = d.market_regime || {};
+        const nt = d.no_trade || {};
+        document.getElementById('p22-sub').textContent =
+            `Regime: ${mc.regime_label || 'UNCERTAIN'} · Volatility: ${mc.volatility_state || '—'} · No-Trade Triggered: ${nt.no_trade ? 'YES' : 'NO'}`;
+        const practiceNote = nt.practice_history_warning ? ' (practice warning: <30d data)' : '';
+        document.getElementById('p22-regime').innerHTML = `
+            <div style="font-size:11px; color:var(--text-muted); font-weight:600;">CURRENT REGIME &amp; NO-TRADE CHECK</div>
+            <div style="font-size:20px; font-weight:800; color:var(--text); margin:4px 0;">${window.escapeHtml(mc.regime_label || 'UNCERTAIN')}</div>
+            <div style="font-size:11px; color:var(--text-muted);">Confidence: ${((mc.confidence||0)*100).toFixed(0)}% · Trend strength: ${window.escapeHtml(mc.trend_strength || 0)}%</div>
+            <div style="font-size:11px; color:#f59e0b; margin-top:6px;">${(nt.reasons || []).length ? window.escapeHtml(nt.reasons.join(' · ')) : 'No hard NO_TRADE gate active' + practiceNote + '.'}</div>
+        `;
+        const trs = (d.recent_transitions || []).slice().reverse();
+        document.getElementById('p22-transitions').innerHTML = `
+            <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">RECENT REGIME TRANSITIONS</div>
+            ${trs.length ? trs.map(t => `<div style="font-size:11px; padding:4px 0; border-bottom:1px solid var(--border); color:var(--text-muted);">
+                <strong style="color:var(--text);">${window.escapeHtml(t.from_state)} → ${window.escapeHtml(t.to_state)}</strong> (${window.escapeHtml(t.event_type)})
+            </div>`).join('') : '<div style="font-size:11px; color:var(--text-muted);">No recent transitions.</div>'}
+        `;
+        document.getElementById('p22-tbody').innerHTML = (d.ranked_strategies || []).map(s => {
+            const col = s.role === 'PRIMARY_STRATEGY' ? '#10b981' : (s.role === 'DISABLED_STRATEGY' ? '#ef4444' : '#f59e0b');
+            const cap = (s.recommended_weight_cap != null && isFinite(Number(s.recommended_weight_cap))) ? (Number(s.recommended_weight_cap)*100).toFixed(0) + '%' : '—';
+            return `<tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:9px 12px; font-weight:700; color:var(--text);">${window.escapeHtml(s.name)}</td>
+                <td style="padding:9px 12px; color:var(--text-muted);">${window.escapeHtml(s.correlation_family)}</td>
+                <td style="padding:9px 12px; color:var(--text);">${window.escapeHtml(s.suitability_score)} / 100</td>
+                <td style="padding:9px 12px; font-weight:700; color:${col};">${window.escapeHtml(s.role)}</td>
+                <td style="padding:9px 12px; color:var(--text-muted);">${cap}</td>
+                <td style="padding:9px 12px; color:var(--text-muted);">${window.escapeHtml(s.performance_classification)}</td>
+            </tr>`;
+        }).join('');
+    } catch (e) {
+        document.getElementById('p22-sub').textContent = 'Coordinator unavailable: ' + (e.message || e);
+        document.getElementById('p22-tbody').innerHTML = `<tr><td colspan="6" style="padding:18px; text-align:center; color:#ef4444;">Failed to load coordinator: ${window.escapeHtml(e.message || e)}</td></tr>`;
+    }
 }
 document.addEventListener('DOMContentLoaded', loadP22);
 </script>

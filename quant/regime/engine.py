@@ -154,7 +154,12 @@ def run_phase15_regime_engine(
         closes = g['close'].to_numpy(dtype=float)
         sessions = g['session_date_ist'].to_numpy()
         for idx in range(0, len(g) - 12, 6):  # sample every 30m to reduce overlap
-            if sessions[idx + 12] != sessions[idx] or closes[idx] <= 0:
+            if (
+                sessions[idx + 12] != sessions[idx]
+                or not np.isfinite(closes[idx])
+                or not np.isfinite(closes[idx + 12])
+                or closes[idx] <= 0
+            ):
                 continue
             r_obj = classify_snapshot_regime(g.iloc[idx].to_dict(), symbol=str(sym), market_scope='STOCK')
             fwd_ret = (closes[idx + 12] - closes[idx]) / closes[idx]

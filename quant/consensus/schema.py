@@ -1,6 +1,7 @@
 """Standardized signal normalization schema for Phase 16."""
 from __future__ import annotations
 
+import math
 from typing import Any
 
 DIRECTIONS: tuple[str, ...] = ('BULLISH', 'BEARISH', 'NEUTRAL', 'UNAVAILABLE')
@@ -13,6 +14,16 @@ DIR_TO_SIGN: dict[str, float | None] = {
     'NEUTRAL': 0.0,
     'UNAVAILABLE': None,
 }
+
+
+def _clamp01(x: Any) -> float:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(v):
+        return 0.0
+    return round(max(0.0, min(1.0, v)), 4)
 
 
 def normalize_signal(
@@ -38,10 +49,10 @@ def normalize_signal(
         'symbol': symbol,
         'timestamp': timestamp,
         'direction': d,
-        'strength': round(max(0.0, min(1.0, float(strength))), 4),
-        'reliability': round(max(0.0, min(1.0, float(reliability))), 4),
-        'confidence': round(max(0.0, min(1.0, float(confidence))), 4),
-        'data_quality': round(max(0.0, min(1.0, float(data_quality))), 4),
+        'strength': _clamp01(strength),
+        'reliability': _clamp01(reliability),
+        'confidence': _clamp01(confidence),
+        'data_quality': _clamp01(data_quality),
         'freshness': freshness,
         'evidence': list(evidence or [])[:5],
         'warnings': list(warnings or [])[:4],

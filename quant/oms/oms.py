@@ -10,6 +10,7 @@ Safety rules:
 """
 from __future__ import annotations
 
+import math
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -137,6 +138,10 @@ class CentralizedOMS:
             order = self._orders.get(internal_order_id)
             if not order:
                 return {'error': 'Order not found'}
+            if order['state'] not in ('SUBMITTED', 'OPEN', 'PARTIALLY_FILLED'):
+                return {'error': f'Cannot record fill for order in state {order["state"]}'}
+            if not math.isfinite(float(fill_price)) or float(fill_price) <= 0:
+                return {'error': f'Invalid fill_price {fill_price}; must be finite and > 0'}
             if fill_qty <= 0 or fill_qty > order['remaining_qty']:
                 return {'error': f'Invalid fill_qty {fill_qty} for remaining {order["remaining_qty"]}'}
             total_val = sum(f['qty'] * f['price'] for f in order['fills']) + fill_qty * fill_price
@@ -153,7 +158,7 @@ class CentralizedOMS:
             order = self._orders.get(internal_order_id)
             if not order:
                 return {'error': 'Order not found'}
-            if order['state'] in ('FILLED', 'CANCELLED', 'REJECTED'):
+            if order['state'] in ('FILLED', 'CANCELLED', 'REJECTED', 'EXPIRED', 'UNKNOWN', 'RECONCILIATION_REQUIRED'):
                 return order
             self._transition(order, 'CANCEL_PENDING', reason)
             self._transition(order, 'CANCELLED', reason)
@@ -161,6 +166,8 @@ class CentralizedOMS:
 
     def list_orders(self, limit: int = 50) -> list[dict[str, Any]]:
         with self._lock:
+            if limit <= 0:
+                return []
             return list(reversed(list(self._orders.values())[-limit:]))
 
     def get_health(self) -> dict[str, Any]:

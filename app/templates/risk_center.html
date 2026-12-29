@@ -23,44 +23,62 @@
 
 <script>
 async function loadP17() {
-    const [pr, sr] = await Promise.all([
-        fetch('/api/risk/v2/portfolio').then(r => r.json()),
-        fetch('/api/risk/v2/stress-test').then(r => r.json()),
+    const fetchJson = async (url) => {
+        const r = await fetch(url);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.success) throw new Error(d.error || d.message || `HTTP ${r.status}`);
+        return d;
+    };
+    const [prRes, srRes] = await Promise.allSettled([
+        fetchJson('/api/risk/v2/portfolio'),
+        fetchJson('/api/risk/v2/stress-test'),
     ]);
-    if (pr.success) {
-        const s = pr.snapshot;
+    if (prRes.status === 'fulfilled') {
+        const pr = prRes.value;
+        const s = pr.snapshot || {};
+        const fmtInr = (v) => (v != null && isFinite(Number(v))) ? '₹' + Number(v).toLocaleString('en-IN') : '—';
         document.getElementById('p17-sub').textContent =
-            `Config: ${s.config_version} · Account: ${s.account_mode} · Zerodha: ${pr.zerodha_broker_status} · Paper/Live strictly isolated`;
+            `Config: ${s.config_version || '—'} · Account: ${s.account_mode || '—'} · Zerodha: ${pr.zerodha_broker_status || '—'} · Paper/Live strictly isolated`;
         const cards = [
-            ['Starting Capital', `₹${s.starting_capital_inr.toLocaleString('en-IN')}`],
-            ['Available Capital', `₹${s.available_capital_inr.toLocaleString('en-IN')}`],
-            ['Gross Exposure', `₹${s.gross_exposure_inr.toLocaleString('en-IN')}`],
-            ['Margin Util %', `${s.margin_utilization_pct}%`],
-            ['Daily Loss Headroom', `₹${s.daily_loss_headroom_inr.toLocaleString('en-IN')}`],
-            ['Max Risk / Trade', `₹${s.max_risk_per_trade_inr.toLocaleString('en-IN')}`],
-            ['Open Positions', `${s.open_positions_count} / ${s.max_simultaneous_positions}`],
-            ['Drawdown', `${s.drawdown_pct}%`],
+            ['Starting Capital', fmtInr(s.starting_capital_inr)],
+            ['Available Capital', fmtInr(s.available_capital_inr)],
+            ['Gross Exposure', fmtInr(s.gross_exposure_inr)],
+            ['Margin Util %', `${s.margin_utilization_pct ?? '—'}%`],
+            ['Daily Loss Headroom', fmtInr(s.daily_loss_headroom_inr)],
+            ['Max Risk / Trade', fmtInr(s.max_risk_per_trade_inr)],
+            ['Open Positions', `${s.open_positions_count ?? 0} / ${s.max_simultaneous_positions ?? 0}`],
+            ['Drawdown', `${s.drawdown_pct ?? '—'}%`],
         ];
         document.getElementById('p17-kpis').innerHTML = cards.map(([k, v]) =>
             `<div style="padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
-                <div style="font-size:11px; color:var(--text-muted);">${k}</div>
-                <div style="font-size:18px; font-weight:700; color:var(--text); margin-top:4px; font-variant-numeric:tabular-nums;">${v}</div>
+                <div style="font-size:11px; color:var(--text-muted);">${window.escapeHtml(k)}</div>
+                <div style="font-size:18px; font-weight:700; color:var(--text); margin-top:4px; font-variant-numeric:tabular-nums;">${window.escapeHtml(v)}</div>
             </div>`).join('');
         document.getElementById('p17-alerts').innerHTML = `
             <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Active Risk Alerts</div>
-            ${(s.alerts || []).length ? s.alerts.map(a => `<div style="font-size:12px; color:#f59e0b; padding:4px 0;">• ${a}</div>`).join('') : '<div style="font-size:12px; color:#10b981;">No hard risk limits breached.</div>'}
+            ${(s.alerts || []).length ? s.alerts.map(a => `<div style="font-size:12px; color:#f59e0b; padding:4px 0;">• ${window.escapeHtml(a)}</div>`).join('') : '<div style="font-size:12px; color:#10b981;">No hard risk limits breached.</div>'}
             <div style="font-size:11px; color:var(--text-muted); margin-top:8px;">Live broker reconciliation: NOT_CONNECTED (paper book only).</div>
         `;
+    } else {
+        document.getElementById('p17-sub').textContent = 'Risk portfolio unavailable: ' + (prRes.reason?.message || prRes.reason);
+        document.getElementById('p17-alerts').innerHTML = `<div style="font-size:12px; color:#ef4444;">Failed to load risk portfolio: ${window.escapeHtml(prRes.reason?.message || prRes.reason)}</div>`;
     }
-    if (sr.success) {
+    if (srRes.status === 'fulfilled') {
+        const sr = srRes.value;
         document.getElementById('p17-stress').innerHTML = `
-            <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Stress Testing (${sr.simulation_type})</div>
-            ${(sr.scenarios || []).map(sc => `<div style="display:flex; justify-content:space-between; font-size:11px; padding:4px 0; border-bottom:1px solid var(--border);">
-                <span style="color:var(--text);">${sc.name}</span>
-                <span style="color:${sc.breaches_daily_loss_limit ? '#ef4444' : 'var(--text-muted)'}; font-weight:600;">₹${sc.estimated_portfolio_pnl_inr.toFixed(2)}</span>
-            </div>`).join('')}
-            <div style="font-size:10px; color:var(--text-muted); margin-top:6px;">${sr.note}</div>
+            <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Stress Testing (${window.escapeHtml(sr.simulation_type || '')})</div>
+            ${(sr.scenarios || []).map(sc => {
+                const pnlVal = sc.estimated_portfolio_pnl_inr;
+                const pnlTxt = (pnlVal != null && isFinite(Number(pnlVal))) ? '₹' + Number(pnlVal).toFixed(2) : '—';
+                return `<div style="display:flex; justify-content:space-between; font-size:11px; padding:4px 0; border-bottom:1px solid var(--border);">
+                    <span style="color:var(--text);">${window.escapeHtml(sc.name)}</span>
+                    <span style="color:${sc.breaches_daily_loss_limit ? '#ef4444' : 'var(--text-muted)'}; font-weight:600;">${pnlTxt}</span>
+                </div>`;
+            }).join('')}
+            <div style="font-size:10px; color:var(--text-muted); margin-top:6px;">${window.escapeHtml(sr.note || '')}</div>
         `;
+    } else {
+        document.getElementById('p17-stress').innerHTML = `<div style="font-size:12px; color:#ef4444;">Stress test unavailable: ${window.escapeHtml(srRes.reason?.message || srRes.reason)}</div>`;
     }
 }
 document.addEventListener('DOMContentLoaded', loadP17);

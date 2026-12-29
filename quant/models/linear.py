@@ -15,7 +15,7 @@ class LogisticDirectionModel(DirectionModel):
     def __init__(self, c_reg: float = 0.25, max_iter: int = 400):
         self.pipeline = Pipeline([
             ('scaler', StandardScaler()),
-            ('clf', LogisticRegression(alpha=1.0 / c_reg, class_weight='balanced', max_iter=max_iter, random_state=42)),
+            ('clf', LogisticRegression(C=c_reg, class_weight='balanced', max_iter=max_iter, random_state=42)),
         ])
 
     def fit(self, X: pd.DataFrame, y: np.ndarray) -> 'LogisticDirectionModel':

@@ -68,37 +68,46 @@ function decColor(d) {
 }
 
 async function loadP16Market() {
-    const res = await fetch('/api/consensus/market');
-    const data = await res.json();
-    if (!data.success) return;
-    const mc = data.market_consensus || {};
-    document.getElementById('p16-subtitle').textContent =
-        `Version ${data.consensus_version} · ${data.trading_days} IST trading days · Nifty regime: ${mc.market_regime} · advancing ${mc.breadth_pct_advancing}%`;
-    const dist = mc.decision_distribution_by_horizon || {};
-    document.getElementById('p16-market-card').innerHTML = `
-        <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">DECISION DISTRIBUTION BY HORIZON</div>
-        ${['30M','1H','2H','3H'].map(h => {
-            const x = dist[h] || {};
-            return `<div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
-                <strong style="color:var(--text);">${h}</strong>
-                <span style="color:var(--text-muted);">BUY ${x.BUY_CANDIDATE||0} · SELL ${x.SELL_CANDIDATE||0} · HOLD ${x.HOLD||0} · NO_TRADE ${x.NO_TRADE||0}</span>
-            </div>`;
-        }).join('')}
-    `;
+    try {
+        const res = await fetch('/api/consensus/market');
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || data.message || `HTTP ${res.status}`);
+        const mc = data.market_consensus || {};
+        document.getElementById('p16-subtitle').textContent =
+            `Version ${data.consensus_version} · ${data.trading_days} IST trading days · Nifty regime: ${mc.market_regime} · advancing ${mc.breadth_pct_advancing}%`;
+        const dist = mc.decision_distribution_by_horizon || {};
+        document.getElementById('p16-market-card').innerHTML = `
+            <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">DECISION DISTRIBUTION BY HORIZON</div>
+            ${['30M','1H','2H','3H'].map(h => {
+                const x = dist[h] || {};
+                return `<div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
+                    <strong style="color:var(--text);">${h}</strong>
+                    <span style="color:var(--text-muted);">BUY ${x.BUY_CANDIDATE||0} · SELL ${x.SELL_CANDIDATE||0} · HOLD ${x.HOLD||0} · NO_TRADE ${x.NO_TRADE||0}</span>
+                </div>`;
+            }).join('')}
+        `;
+    } catch (e) {
+        document.getElementById('p16-subtitle').textContent = 'Consensus unavailable: ' + (e.message || e);
+        document.getElementById('p16-market-card').innerHTML = `<div style="color:#ef4444; font-size:12px;">Error: ${window.escapeHtml(e.message || e)}</div>`;
+    }
 }
 
 async function loadP16Rel() {
-    const res = await fetch('/api/consensus/source-reliability');
-    const data = await res.json();
-    if (!data.success) return;
-    const sr = data.source_reliability || {};
-    document.getElementById('p16-rel-card').innerHTML = `
-        <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">6 SOURCE RELIABILITY PRIORS (GROUP-CAPPED)</div>
-        ${Object.keys(sr).map(k => `<div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
-            <span style="color:var(--text); font-weight:600;">${k}</span>
-            <span style="color:var(--text-muted);">${sr[k].reliability_score} · ${sr[k].status}</span>
-        </div>`).join('')}
-    `;
+    try {
+        const res = await fetch('/api/consensus/source-reliability');
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || data.message || `HTTP ${res.status}`);
+        const sr = data.source_reliability || {};
+        document.getElementById('p16-rel-card').innerHTML = `
+            <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">6 SOURCE RELIABILITY PRIORS (GROUP-CAPPED)</div>
+            ${Object.keys(sr).map(k => `<div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
+                <span style="color:var(--text); font-weight:600;">${window.escapeHtml(k)}</span>
+                <span style="color:var(--text-muted);">${window.escapeHtml(sr[k].reliability_score)} · ${window.escapeHtml(sr[k].status)}</span>
+            </div>`).join('')}
+        `;
+    } catch (e) {
+        document.getElementById('p16-rel-card').innerHTML = `<div style="color:#ef4444; font-size:12px;">Reliability unavailable: ${window.escapeHtml(e.message || e)}</div>`;
+    }
 }
 
 async function loadP16Universe() {
@@ -106,22 +115,28 @@ async function loadP16Universe() {
     const d = document.getElementById('p16-decision').value;
     const q = new URLSearchParams({ horizon: h, limit: '60' });
     if (d) q.set('decision', d);
-    const res = await fetch('/api/consensus/universe?' + q.toString());
-    const data = await res.json();
-    if (!data.success) return;
-    document.getElementById('p16-count').textContent = `${data.total} stocks (${h})`;
-    document.getElementById('p16-tbody').innerHTML = (data.rows || []).map(r => {
-        const dc = decColor(r.decision);
-        return `<tr style="border-bottom:1px solid var(--border);">
-            <td style="padding:9px 12px; font-weight:700; color:var(--text);">${r.symbol}</td>
-            <td style="padding:9px 12px; font-weight:700; color:${dc};">${r.decision}</td>
-            <td style="padding:9px 12px; color:var(--text);">${Number(r.consensus_score).toFixed(3)}</td>
-            <td style="padding:9px 12px; color:var(--text);">${r.trade_quality_score} / 100</td>
-            <td style="padding:9px 12px; color:var(--text-muted);">${Number(r.expected_net_move_pct).toFixed(2)}%</td>
-            <td style="padding:9px 12px; color:var(--text-muted);">${(r.bullish_sources||[]).length} / ${(r.bearish_sources||[]).length} / ${(r.neutral_sources||[]).length}</td>
-            <td style="padding:9px 12px; font-size:11px; color:var(--text-muted);">${r.decision_reason}</td>
-        </tr>`;
-    }).join('');
+    try {
+        const res = await fetch('/api/consensus/universe?' + q.toString());
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || data.message || `HTTP ${res.status}`);
+        document.getElementById('p16-count').textContent = `${data.total} stocks (${h})`;
+        document.getElementById('p16-tbody').innerHTML = (data.rows || []).map(r => {
+            const dc = decColor(r.decision);
+            const score = (r.consensus_score != null && isFinite(Number(r.consensus_score))) ? Number(r.consensus_score).toFixed(3) : '—';
+            const move = (r.expected_net_move_pct != null && isFinite(Number(r.expected_net_move_pct))) ? (Number(r.expected_net_move_pct).toFixed(2) + '%') : '—';
+            return `<tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:9px 12px; font-weight:700; color:var(--text);">${window.escapeHtml(r.symbol)}</td>
+                <td style="padding:9px 12px; font-weight:700; color:${dc};">${window.escapeHtml(r.decision)}</td>
+                <td style="padding:9px 12px; color:var(--text);">${score}</td>
+                <td style="padding:9px 12px; color:var(--text);">${window.escapeHtml(r.trade_quality_score)} / 100</td>
+                <td style="padding:9px 12px; color:var(--text-muted);">${move}</td>
+                <td style="padding:9px 12px; color:var(--text-muted);">${(r.bullish_sources||[]).length} / ${(r.bearish_sources||[]).length} / ${(r.neutral_sources||[]).length}</td>
+                <td style="padding:9px 12px; font-size:11px; color:var(--text-muted);">${window.escapeHtml(r.decision_reason || '')}</td>
+            </tr>`;
+        }).join('');
+    } catch (e) {
+        document.getElementById('p16-tbody').innerHTML = `<tr><td colspan="7" style="padding:18px; text-align:center; color:#ef4444;">Failed to load consensus: ${window.escapeHtml(e.message || e)}</td></tr>`;
+    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

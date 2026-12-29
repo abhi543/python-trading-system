@@ -5,6 +5,7 @@ Rules:
 - NEVER automatically retrain or deploy a new model when accuracy dips.
 - Clearly distinguish insufficient data, stale data, and statistically degraded models.
 """
+import math
 from datetime import datetime, timezone
 from typing import Any
 
@@ -29,6 +30,8 @@ def evaluate_model_health(
     if last_data_timestamp_utc:
         try:
             ts = datetime.fromisoformat(last_data_timestamp_utc.replace('Z', '+00:00'))
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
             age_minutes = round((datetime.now(timezone.utc) - ts).total_seconds() / 60.0, 1)
             if age_minutes > stale_after_minutes:
                 alerts.append(f'DATA_STALE: latest candle is {age_minutes:.0f} min old (market may be closed)')
@@ -44,15 +47,22 @@ def evaluate_model_health(
         )
 
     if out_of_sample_log_loss is not None and baseline_log_loss is not None:
-        if out_of_sample_log_loss > baseline_log_loss + 0.02:
+        if not (math.isfinite(out_of_sample_log_loss) and math.isfinite(baseline_log_loss)):
+            if status == 'HEALTHY':
+                status = 'DEGRADED'
+            alerts.append('NON_FINITE_LOG_LOSS: invalid out-of-sample or baseline log_loss')
+        elif out_of_sample_log_loss > baseline_log_loss + 0.02:
             if status == 'HEALTHY':
                 status = 'DEGRADED'
             alerts.append(
                 f'UNDERPERFORMS_BASELINE: log_loss {out_of_sample_log_loss:.4f} vs baseline {baseline_log_loss:.4f}'
             )
 
-    if interval_coverage is not None and (interval_coverage < 0.65 or interval_coverage > 0.95):
-        alerts.append(f'INTERVAL_MISCALIBRATION: empirical coverage {interval_coverage * 100:.1f}% (target 80%)')
+    if interval_coverage is not None:
+        if not math.isfinite(interval_coverage):
+            alerts.append('NON_FINITE_INTERVAL_COVERAGE')
+        elif interval_coverage < 0.65 or interval_coverage > 0.95:
+            alerts.append(f'INTERVAL_MISCALIBRATION: empirical coverage {interval_coverage * 100:.1f}% (target 80%)')
 
     return {
         'horizon': horizon.upper(),

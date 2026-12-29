@@ -23,12 +23,19 @@
 
 <script>
 async function loadP18() {
-    const [hr, or, rr] = await Promise.all([
-        fetch('/api/execution/v2/health').then(r => r.json()),
-        fetch('/api/execution/v2/orders').then(r => r.json()),
-        fetch('/api/execution/v2/reconcile').then(r => r.json()),
+    const fetchJson = async (url) => {
+        const r = await fetch(url);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.success) throw new Error(d.error || d.message || `HTTP ${r.status}`);
+        return d;
+    };
+    const [hrRes, orRes, rrRes] = await Promise.allSettled([
+        fetchJson('/api/execution/v2/health'),
+        fetchJson('/api/execution/v2/orders'),
+        fetchJson('/api/execution/v2/reconcile'),
     ]);
-    if (hr.success) {
+    if (hrRes.status === 'fulfilled') {
+        const hr = hrRes.value;
         document.getElementById('p18-sub').textContent =
             `Mode: ${hr.execution_mode} · Zerodha: ${hr.zerodha_broker_status} · Live orders: ${hr.live_execution_enabled ? 'ENABLED' : 'DISABLED'}`;
         document.getElementById('p18-cards').innerHTML = [
@@ -38,26 +45,33 @@ async function loadP18() {
             ['Total OMS Orders', hr.total_orders],
             ['Needs Reconciliation', hr.reconciliation_required_count],
         ].map(([k, v]) => `<div style="padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--panel-bg, var(--card-bg));">
-            <div style="font-size:11px; color:var(--text-muted);">${k}</div>
-            <div style="font-size:17px; font-weight:700; color:var(--text); margin-top:4px;">${v}</div>
+            <div style="font-size:11px; color:var(--text-muted);">${window.escapeHtml(k)}</div>
+            <div style="font-size:17px; font-weight:700; color:var(--text); margin-top:4px;">${window.escapeHtml(v)}</div>
         </div>`).join('');
+    } else {
+        document.getElementById('p18-sub').textContent = 'Execution desk unavailable: ' + (hrRes.reason?.message || hrRes.reason);
     }
-    if (or.success) {
-        const list = or.orders || [];
+    if (orRes.status === 'fulfilled') {
+        const list = orRes.value.orders || [];
         document.getElementById('p18-orders').innerHTML = `
             <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Live Order Monitor (${list.length})</div>
             ${list.length ? list.map(o => `<div style="font-size:11px; padding:5px 0; border-bottom:1px solid var(--border);">
-                <strong style="color:var(--text);">${o.symbol} ${o.side}</strong> · ${o.filled_qty}/${o.requested_qty} · <span style="color:#f59e0b;">${o.state}</span>
+                <strong style="color:var(--text);">${window.escapeHtml(o.symbol)} ${window.escapeHtml(o.side)}</strong> · ${window.escapeHtml(o.filled_qty)}/${window.escapeHtml(o.requested_qty)} · <span style="color:#f59e0b;">${window.escapeHtml(o.state)}</span>
             </div>`).join('') : '<div style="font-size:12px; color:var(--text-muted);">No orders queued in current serverless session.</div>'}
         `;
+    } else {
+        document.getElementById('p18-orders').innerHTML = `<div style="font-size:12px; color:#ef4444;">Orders unavailable: ${window.escapeHtml(orRes.reason?.message || orRes.reason)}</div>`;
     }
-    if (rr.success) {
+    if (rrRes.status === 'fulfilled') {
+        const rr = rrRes.value;
         document.getElementById('p18-reconcile').innerHTML = `
             <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Broker Reconciliation</div>
-            <div style="font-size:12px; color:#f59e0b; font-weight:600;">${rr.status}</div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:6px;">${rr.note || 'Checked internal vs broker order book.'}</div>
+            <div style="font-size:12px; color:#f59e0b; font-weight:600;">${window.escapeHtml(rr.status)}</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:6px;">${window.escapeHtml(rr.note || 'Checked internal vs broker order book.')}</div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Auto-corrective orders: DISABLED</div>
         `;
+    } else {
+        document.getElementById('p18-reconcile').innerHTML = `<div style="font-size:12px; color:#ef4444;">Reconciliation unavailable: ${window.escapeHtml(rrRes.reason?.message || rrRes.reason)}</div>`;
     }
 }
 document.addEventListener('DOMContentLoaded', loadP18);

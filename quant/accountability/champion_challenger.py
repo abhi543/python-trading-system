@@ -2,6 +2,7 @@
 Continuous Learning Triggers & Champion/Challenger Governance (Phase 6).
 Never auto-promotes challengers to PRODUCTION — requires explicit human/admin approval.
 """
+import math
 from typing import Any
 
 
@@ -31,26 +32,34 @@ class ChampionChallengerGate:
 
         c_ll = float(champion_metrics.get('log_loss', 9.9))
         n_ll = float(challenger_metrics.get('log_loss', 9.9))
-        if (c_ll - n_ll) < self.min_logloss_improvement:
+        if not (math.isfinite(c_ll) and math.isfinite(n_ll)):
+            reasons.append('Non-finite log_loss metric')
+        elif (c_ll - n_ll) < self.min_logloss_improvement:
             reasons.append(f'Log-loss gain too small ({c_ll:.4f} -> {n_ll:.4f})')
 
         c_br = float(champion_metrics.get('brier_score', 9.9))
         n_br = float(challenger_metrics.get('brier_score', 9.9))
-        if (n_br - c_br) > self.max_brier_regression:
+        if not (math.isfinite(c_br) and math.isfinite(n_br)):
+            reasons.append('Non-finite brier_score metric')
+        elif (n_br - c_br) > self.max_brier_regression:
             reasons.append(f'Brier regression ({c_br:.4f} -> {n_br:.4f})')
 
         n_net = float(challenger_metrics.get('net_expectancy_pct', 0.0))
-        if n_net < self.min_net_expectancy_pct:
+        if not math.isfinite(n_net):
+            reasons.append('Non-finite net_expectancy_pct metric')
+        elif n_net < self.min_net_expectancy_pct:
             reasons.append(f'Negative net expectancy ({n_net:+.3f}%)')
 
         eligible = len(reasons) == 0
+        delta_ll = n_ll - c_ll
+        delta_br = n_br - c_br
         return {
             'eligible_for_approval': eligible,
             'recommended_status': 'CHALLENGER' if eligible else 'REJECTED',
             'auto_promote': False,   # HARD RULE: explicit approval always required
             'reasons': reasons if reasons else ['Challenger outperformed champion across out-of-sample gates; awaiting admin approval'],
-            'delta_log_loss': round(n_ll - c_ll, 5),
-            'delta_brier': round(n_br - c_br, 5),
+            'delta_log_loss': round(delta_ll, 5) if math.isfinite(delta_ll) else None,
+            'delta_brier': round(delta_br, 5) if math.isfinite(delta_br) else None,
         }
 
 

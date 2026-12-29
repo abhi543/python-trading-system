@@ -14,7 +14,13 @@ def recommend_strategy_for_regime(
     if not eligible:
         return {'decision': 'NO_STRATEGY_RECOMMENDED', 'selected': None, 'reason': f'No validated strategy has >= {min_trades} profitable OOS trades'}
 
-    best = max(eligible, key=lambda x: float(x.get('expectancy', 0.0)))
-    if best.get('suitable_regimes') and regime not in best['suitable_regimes']:
-        return {'decision': 'WAIT_FOR_CONFIRMATION', 'selected': best['name'], 'reason': f"{best['name']} not yet proven in {regime}"}
-    return {'decision': 'STRATEGY_ACTIVE', 'selected': best['name'], 'reason': f"Selected {best['name']} based on validated OOS expectancy in {regime}"}
+    def _expectancy(x: dict[str, Any]) -> float:
+        return float(x.get('expectancy', x.get('net_expectancy_pct', 0.0)) or 0.0)
+
+    regime_fit = [s for s in eligible if not s.get('suitable_regimes') or regime in s['suitable_regimes']]
+    if regime_fit:
+        best = max(regime_fit, key=_expectancy)
+        return {'decision': 'STRATEGY_ACTIVE', 'selected': best['name'], 'reason': f"Selected {best['name']} based on validated OOS expectancy in {regime}"}
+
+    best = max(eligible, key=_expectancy)
+    return {'decision': 'WAIT_FOR_CONFIRMATION', 'selected': best['name'], 'reason': f"{best['name']} not yet proven in {regime}"}

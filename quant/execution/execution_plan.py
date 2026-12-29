@@ -38,7 +38,7 @@ def build_execution_plan(
         'sell_side_rs': round(notional * sell_fee_pct, 2),
         'gst_rs': round(notional * gst_pct, 2),
         'estimated_slippage_rs': slip['estimated_slippage_cost_rs'],
-        'round_trip_total_rs': round(notional * rt_pct + slip['estimated_slippage_cost_rs'], 2),
+        'round_trip_total_rs': round(notional * rt_pct, 2),
         'round_trip_cost_pct': round(rt_pct * 100.0, 4),
     }
 

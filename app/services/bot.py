@@ -179,7 +179,7 @@ class AutoTradingBot:
         self.survival_breakeven_pct = float(persisted.get("survival_breakeven_pct", 0.5))
         self.enable_partial_profits = persisted.get("enable_partial_profits", True)
         self.stagnation_timeout_mins = int(persisted.get("stagnation_timeout_mins", 45))
-        self.daily_circuit_tripped = False
+        self.daily_circuit_tripped = bool(persisted.get("daily_circuit_tripped", False))
         self.daily_profit_target_pct = float(persisted.get("daily_profit_target_pct", 2.0))
         self.lock_daily_green_target = persisted.get("lock_daily_green_target", True)
         self.daily_green_locked = persisted.get("daily_green_locked", False)
@@ -389,10 +389,10 @@ class AutoTradingBot:
         market_open = is_nse_market_open()
         alpha_open = is_alpha_trading_hours()
         if self.name == "ALPHA":
-            if alpha_open and not is_active:
+            is_manual_stopped = self.manual_stopped or bool(persisted.get("manual_stopped", False))
+            if alpha_open and not is_active and not is_manual_stopped:
                 self.is_running = True
                 is_active = True
-                self.manual_stopped = False
                 self.session_status = "RUNNING"
                 self.add_log("☀️ [AUTO-SCHEDULE] Market Open (09:15–15:00 IST): ALPHA auto-started!", "SUCCESS")
             elif not alpha_open and is_active:
@@ -1500,7 +1500,10 @@ class AutoTradingBot:
         # Survival Mode Asymmetric Risk-to-Reward Floor (1:2.0 for Alpha Intraday, 1:2.5 for Night Hawk)
         if signal in ["BUY", "SELL"] and not pos and getattr(self, "survival_mode", True):
             pot_sl = suggested_sl or (current_price * 0.99 if signal == "BUY" else current_price * 1.01)
-            pot_tp = suggested_tp or (current_price * 1.02 if self.name == "ALPHA" else current_price * 1.025 if signal == "BUY" else current_price * 0.98 if self.name == "ALPHA" else current_price * 0.975)
+            if signal == "BUY":
+                pot_tp = suggested_tp or (current_price * 1.02 if self.name == "ALPHA" else current_price * 1.025)
+            else:
+                pot_tp = suggested_tp or (current_price * 0.98 if self.name == "ALPHA" else current_price * 0.975)
             pot_risk = abs(current_price - pot_sl)
             pot_reward = abs(pot_tp - current_price)
             rr_val = round(pot_reward / pot_risk, 2) if pot_risk > 0 else 0.0
@@ -1910,7 +1913,9 @@ class AutoTradingBot:
             except Exception:
                 pass
 
-        if getattr(self, "daily_circuit_tripped", False) or getattr(self, "daily_green_locked", False):
+        # Never block SL/TP/trailing/stagnation exits when daily_circuit_tripped is True;
+        # new entries are blocked individually below.
+        if getattr(self, "daily_green_locked", False):
             can_execute_trades = False
 
         for symbol in target_stocks:
@@ -2032,7 +2037,7 @@ class AutoTradingBot:
                                                     raw_score=eval_res.get("raw_score", eval_res.get("reversal_score", 90)),
                                                     learned_score=eval_res.get("reversal_score", 90),
                                                     entry_price=price, stop_loss=pos_rec.stop_loss, take_profit=pos_rec.take_profit,
-                                                    stock_data=stock_data_map.get(symbol), nifty_regime=nifty_reg
+                                                    stock_data=stock_data_map.get(symbol), nifty_regime=nifty_regime_info.get("regime", "BULLISH")
                                                 )
                                                 pos_rec.entry_episode_id = ep_id
                                             except Exception:
@@ -2064,7 +2069,7 @@ class AutoTradingBot:
                                     })
 
                                     chg_str = f" (Charges: ₹{chg_amt:.2f})" if chg_amt > 0 else ""
-                                    self.add_log(f"⚡ AUTO-BOUGHT {trade_qty} shares of {display_name} @ ₹{price:.2f} (Margin: ₹{margin_needed:,.2f}{chg_str}) | Target: ₹{pos_rec.take_profit:.2f} | Stop: ₹{pos_rec.stop_loss:.2f}", "SUCCESS")
+                                    self.add_log(f"⚡ AUTO-BOUGHT {trade_qty} shares of {display_name} @ ₹{price:.2f} (Margin: ₹{margin_needed:,.2f}{chg_str}) | Target: ₹{(pos_rec.take_profit if pos_rec else 0.0):.2f} | Stop: ₹{(pos_rec.stop_loss if pos_rec else 0.0):.2f}", "SUCCESS")
                                     held_map[symbol] = self.pos_model(
                                         symbol=symbol,
                                         side="LONG",
@@ -2191,7 +2196,7 @@ class AutoTradingBot:
                                                     raw_score=eval_res.get("raw_score", eval_res.get("reversal_score", 90)),
                                                     learned_score=eval_res.get("reversal_score", 90),
                                                     entry_price=price, stop_loss=pos_rec.stop_loss, take_profit=pos_rec.take_profit,
-                                                    stock_data=stock_data_map.get(symbol), nifty_regime=nifty_reg
+                                                    stock_data=stock_data_map.get(symbol), nifty_regime=nifty_regime_info.get("regime", "BULLISH")
                                                 )
                                                 pos_rec.entry_episode_id = ep_id
                                             except Exception:
@@ -2223,7 +2228,7 @@ class AutoTradingBot:
                                     })
 
                                     chg_str = f" (Charges: ₹{chg_amt:.2f})" if chg_amt > 0 else ""
-                                    self.add_log(f"⚡ AUTO-SHORTED {trade_qty} shares of {display_name} @ ₹{price:.2f} (Margin: ₹{margin_needed:,.2f}{chg_str}) | Target: ₹{pos_rec.take_profit:.2f} | Stop: ₹{pos_rec.stop_loss:.2f}", "SUCCESS")
+                                    self.add_log(f"⚡ AUTO-SHORTED {trade_qty} shares of {display_name} @ ₹{price:.2f} (Margin: ₹{margin_needed:,.2f}{chg_str}) | Target: ₹{(pos_rec.take_profit if pos_rec else 0.0):.2f} | Stop: ₹{(pos_rec.stop_loss if pos_rec else 0.0):.2f}", "SUCCESS")
                                     held_map[symbol] = self.pos_model(
                                         symbol=symbol,
                                         side="SHORT",

@@ -23,8 +23,21 @@ def compute_order_book_imbalance(
             'ask_depth': None,
             'note': 'Level 2 order-book depth not provided by Yahoo Finance.',
         }
-    bq = float(sum(max(0.0, q) for q in bid_quantities))
-    aq = float(sum(max(0.0, q) for q in ask_quantities))
+    def _safe_depth(vals: list[float] | None) -> float:
+        total = 0.0
+        for q in vals or []:
+            if q is None:
+                continue
+            try:
+                fq = float(q)
+            except (TypeError, ValueError):
+                continue
+            if np.isfinite(fq) and fq > 0:
+                total += fq
+        return total
+
+    bq = _safe_depth(bid_quantities)
+    aq = _safe_depth(ask_quantities)
     denom = bq + aq
     obi = ((bq - aq) / denom) if denom > 0 else 0.0
     return {
@@ -64,7 +77,8 @@ def classify_liquidity(
             base = max(0.0, base - 10.0)
     if part_pct > 2.0:
         base = max(0.0, base - 25.0)
-        cls = 'LOW_LIQUIDITY'
+        if cls != 'CRITICALLY_LOW_LIQUIDITY':
+            cls = 'LOW_LIQUIDITY'
 
     return {
         'classification': cls,
@@ -81,6 +95,9 @@ def compute_volume_profile(df: pd.DataFrame, bins: int = 20) -> dict[str, Any]:
 
     tp = ((df['high'].astype(float) + df['low'].astype(float) + df['close'].astype(float)) / 3.0).to_numpy()
     vol = np.maximum(0.0, df['volume'].astype(float).to_numpy())
+    valid = np.isfinite(tp) & np.isfinite(vol)
+    tp = tp[valid]
+    vol = vol[valid]
     if len(tp) < 3 or vol.sum() <= 0:
         return {'status': 'INSUFFICIENT_DATA', 'poc': None, 'vah': None, 'val': None}
 

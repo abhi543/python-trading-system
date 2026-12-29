@@ -67,30 +67,40 @@ function setHorizon(h) {
     document.getElementById('sg-h-label').textContent = h;
     loadSignals();
 }
+let signalsReqSeq = 0;
 async function loadSignals() {
+    const reqSeq = ++signalsReqSeq;
     try {
         const res = await fetch('/api/platform/signals?horizon=' + encodeURIComponent(curH));
         const d = await res.json();
+        if (reqSeq !== signalsReqSeq) return;
+        if (!res.ok || d.success === false) {
+            throw new Error(d.error || d.message || `HTTP ${res.status}`);
+        }
         document.getElementById('sg-meta').textContent = `Regime: ${d.regime} · Days: ${d.trading_days} · Health: ${d.health_status}`;
         const tb = document.getElementById('sg-body');
         if (!d.signals || !d.signals.length) {
             tb.innerHTML = '<tr><td colspan="9" style="padding:18px;text-align:center;color:var(--text-muted);">No signals published yet.</td></tr>';
             return;
         }
-        tb.innerHTML = d.signals.map(s => `<tr>
-            <td style="font-weight:700;">${s.symbol}<div style="font-size:10px;color:var(--text-muted);font-family:var(--font-sans,Inter,sans-serif);font-weight:500;">${s.sector}</div></td>
-            <td>₹${Number(s.price).toFixed(2)}</td>
-            <td><span class="sg-badge">${s.signal}</span></td>
-            <td>${s.bullish_score} / ${s.bearish_score}</td>
-            <td>${s.factor_agreement}%</td>
-            <td>₹${s.entry_zone[0]}–${s.entry_zone[1]}</td>
-            <td style="color:#ef4444;">₹${s.stop}</td>
-            <td style="color:#10b981;">₹${s.target_1} / ₹${s.target_2}</td>
-            <td>${s.net_rr}</td>
-        </tr>`).join('');
+        tb.innerHTML = d.signals.map(s => {
+            const ez = Array.isArray(s.entry_zone) && s.entry_zone.length >= 2 ? `₹${window.escapeHtml(s.entry_zone[0])}–${window.escapeHtml(s.entry_zone[1])}` : '—';
+            return `<tr>
+                <td style="font-weight:700;">${window.escapeHtml(s.symbol)}<div style="font-size:10px;color:var(--text-muted);font-family:var(--font-sans,Inter,sans-serif);font-weight:500;">${window.escapeHtml(s.sector)}</div></td>
+                <td>₹${Number(s.price).toFixed(2)}</td>
+                <td><span class="sg-badge">${window.escapeHtml(s.signal)}</span></td>
+                <td>${window.escapeHtml(s.bullish_score)} / ${window.escapeHtml(s.bearish_score)}</td>
+                <td>${window.escapeHtml(s.factor_agreement)}%</td>
+                <td>${ez}</td>
+                <td style="color:#ef4444;">₹${window.escapeHtml(s.stop)}</td>
+                <td style="color:#10b981;">₹${window.escapeHtml(s.target_1)} / ₹${window.escapeHtml(s.target_2)}</td>
+                <td>${window.escapeHtml(s.net_rr)}</td>
+            </tr>`;
+        }).join('');
         if (window.lucide) lucide.createIcons();
     } catch (e) {
-        document.getElementById('sg-body').innerHTML = '<tr><td colspan="9" style="padding:18px;text-align:center;color:var(--text-muted);">Could not load signals right now.</td></tr>';
+        if (reqSeq !== signalsReqSeq) return;
+        document.getElementById('sg-body').innerHTML = `<tr><td colspan="9" style="padding:18px;text-align:center;color:#ef4444;">Could not load signals: ${window.escapeHtml(e.message || e)}</td></tr>`;
     }
 }
 document.addEventListener('DOMContentLoaded', loadSignals);

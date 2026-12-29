@@ -3,6 +3,7 @@ Central Single-Source-of-Truth Platform Configuration (Phase 13).
 Resolves all conflicting trading/risk/margin/position settings discovered in the audit.
 Validated, versioned, and auditable. Changes NEVER retroactively modify open positions.
 """
+import math
 from copy import deepcopy
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
@@ -45,6 +46,18 @@ class AuthoritativeTradingConfig:
     universe_name: str = 'NIFTY_50'
 
     def validate(self) -> None:
+        float_fields = (
+            'starting_capital_inr', 'margin_per_trade_inr', 'max_leverage',
+            'max_margin_utilization_pct', 'max_stock_exposure_pct',
+            'max_sector_exposure_pct', 'max_portfolio_exposure_pct',
+            'max_risk_per_trade_pct', 'soft_daily_loss_alert_pct',
+            'max_daily_loss_pct', 'min_risk_reward_ratio',
+            'breakeven_activation_pct', 'atr_trail_multiplier',
+            'stop_loss_tick_size',
+        )
+        for fname in float_fields:
+            if not math.isfinite(getattr(self, fname)):
+                raise ValueError(f'{fname} must be a finite number')
         if self.starting_capital_inr <= 0 or self.margin_per_trade_inr <= 0:
             raise ValueError('Capital and margin per trade must be positive')
         if not (1.0 <= self.max_leverage <= 5.0):
@@ -85,7 +98,8 @@ class PlatformConfigService:
         return deepcopy(self._history)
 
     def update(self, updates: dict[str, Any], actor: str = 'human_operator') -> AuthoritativeTradingConfig:
-        if actor != 'human_operator' and actor != 'admin':
+        actor_norm = str(actor or '').strip().lower()
+        if actor_norm not in ('human_operator', 'admin'):
             raise PermissionError('Only human_operator or admin can modify platform configuration')
         base = self._current.to_dict()
         applied: dict[str, Any] = {}
@@ -94,7 +108,16 @@ class PlatformConfigService:
                 continue
             cur = base[k]
             if isinstance(cur, bool):
-                base[k] = bool(v)
+                if isinstance(v, str):
+                    v_low = v.strip().lower()
+                    if v_low in ('false', '0', 'no', 'off', ''):
+                        base[k] = False
+                    elif v_low in ('true', '1', 'yes', 'on'):
+                        base[k] = True
+                    else:
+                        raise ValueError(f'Invalid boolean value for {k}: {v!r}')
+                else:
+                    base[k] = bool(v)
             elif isinstance(cur, int):
                 base[k] = int(v)
             elif isinstance(cur, float):

@@ -1,11 +1,47 @@
 import os
 import json
+import math
+import logging
 from datetime import datetime
 from flask import Blueprint, request, jsonify
 from app import db
 from app.models.trading import Account, WatchlistItem, TradeHistory, Position
 from app.services.market_data import MarketDataService
 from app.services.paper_trader import PaperTradingEngine
+
+logger = logging.getLogger(__name__)
+
+
+def _parse_finite_float(value, field_name, positive=False, non_negative=False):
+    if value is None or isinstance(value, bool):
+        raise ValueError(f"{field_name} must be a finite number")
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{field_name} must be a finite number")
+    if not math.isfinite(num):
+        raise ValueError(f"{field_name} must be a finite number")
+    if positive and num <= 0:
+        raise ValueError(f"{field_name} must be > 0")
+    if non_negative and num < 0:
+        raise ValueError(f"{field_name} must be >= 0")
+    return num
+
+
+def _parse_int(value, field_name, min_value=None, max_value=None):
+    if value is None or isinstance(value, bool):
+        raise ValueError(f"{field_name} must be an integer")
+    try:
+        if isinstance(value, float) and (not math.isfinite(value) or not value.is_integer()):
+            raise ValueError(f"{field_name} must be an integer")
+        num = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{field_name} must be an integer")
+    if min_value is not None and num < min_value:
+        raise ValueError(f"{field_name} must be >= {min_value}")
+    if max_value is not None and num > max_value:
+        raise ValueError(f"{field_name} must be <= {max_value}")
+    return num
 
 api_bp = Blueprint('api', __name__)
 
@@ -115,11 +151,14 @@ def sync_positions_from_client(client_positions, explicit_clear=False):
             if not sym:
                 continue
 
-            # Anti-resurrection guard: if this symbol was already exited (latest trade is SELL/COVER),
-            # never allow stale client state to recreate it as open!
+            # Anti-resurrection guard: if this symbol was already exited (latest trade is SELL/COVER)
+            # and there is no open DB position left, never allow stale client state to recreate it.
+            # If an open DB position still exists (e.g., partial exit), preserve it as-is.
             latest_trade = TradeHistory.query.filter_by(symbol=sym).order_by(TradeHistory.timestamp.desc(), TradeHistory.id.desc()).first()
             if latest_trade and latest_trade.side in ("SELL", "COVER"):
-                if sym in existing:
+                if sym in existing and (existing[sym].quantity or 0) > 0:
+                    client_symbols.add(sym)
+                elif sym in existing:
                     db.session.delete(existing[sym])
                 continue
 
@@ -151,7 +190,8 @@ def sync_positions_from_client(client_positions, explicit_clear=False):
         db.session.commit()
         PaperTradingEngine.reconcile_account_balance()
     except Exception:
-        pass
+        db.session.rollback()
+        logger.exception("sync_positions_from_client failed")
 
 @api_bp.route('/terminal/portfolio', methods=['GET', 'POST'])
 def get_terminal_portfolio():
@@ -215,40 +255,21 @@ def place_order():
     body = request.get_json(silent=True) or {}
     symbol = body.get('symbol', '')
     side = body.get('side') or body.get('order_type') or ''
-    quantity = float(body.get('quantity', 0) or 0)
-    avg_price = float(body.get('average_price', 0) or 0)
+    try:
+        quantity = _parse_finite_float(body.get('quantity'), 'quantity', positive=True)
+        avg_price = _parse_finite_float(body.get('average_price', 0) or 0, 'average_price', non_negative=True)
+    except ValueError as e:
+        return jsonify({"success": False, "error": str(e)}), 400
 
-    # Ensure position exists in current container if exiting
-    if side in ("SELL", "COVER") and symbol:
-        try:
-            pos = Position.query.filter_by(symbol=symbol).first()
-            if not pos:
-                pos = Position(
-                    symbol=symbol,
-                    side="SHORT" if side == "COVER" else "LONG",
-                    quantity=quantity if quantity > 0 else 1.0,
-                    average_price=avg_price if avg_price > 0 else 1.0
-                )
-                db.session.add(pos)
-                db.session.commit()
-            elif pos.quantity < quantity:
-                pos.quantity = quantity
-                db.session.commit()
-        except Exception:
-            pass
-
-    result = PaperTradingEngine.execute_order(symbol, side, quantity)
+    try:
+        result = PaperTradingEngine.execute_order(symbol, side, quantity)
+    except Exception as e:
+        db.session.rollback()
+        logger.exception("place_order failed for %s %s", side, symbol)
+        return jsonify({"success": False, "error": str(e)}), 500
     if not result.get("success"):
         return jsonify(result), 400
 
-    # Ensure position is completely expunged from DB if full exit
-    if side in ("SELL", "COVER") and result.get("success"):
-        try:
-            Position.query.filter_by(symbol=symbol).delete()
-            db.session.commit()
-        except Exception:
-            pass
-        
     # Build complete closed trade details if this was a position liquidation/cover
     closed_trade = None
     if side in ("SELL", "COVER") and result.get("success"):
@@ -260,6 +281,7 @@ def place_order():
         roi_pct = round((pnl / cost_basis) * 100, 2) if cost_basis > 0 else 0.0
         chg_dict = result.get("charges") if isinstance(result.get("charges"), dict) else {}
         chg_val = float(chg_dict.get("total_charges", 0.0) if isinstance(chg_dict, dict) else 0.0)
+        net_proceeds = round((quantity * exit_p) + chg_val, 2) if side == "COVER" else round((quantity * exit_p) - chg_val, 2)
         closed_trade = {
             "id": result.get("trade_id") or int(datetime.now().timestamp() * 1000),
             "symbol": symbol,
@@ -277,7 +299,7 @@ def place_order():
             "sebi_charges": round(float(chg_dict.get("sebi_charges", 0.0)), 2),
             "gst": round(float(chg_dict.get("gst", 0.0)), 2),
             "stamp_duty": round(float(chg_dict.get("stamp_duty", 0.0)), 2),
-            "net_proceeds": round((quantity * exit_p) - chg_val, 2),
+            "net_proceeds": net_proceeds,
             "realized_pnl": pnl,
             "roi_pct": roi_pct,
             "is_win": pnl >= 0,
@@ -322,8 +344,9 @@ def get_trades():
     trades = TradeHistory.query.order_by(TradeHistory.timestamp.desc()).limit(100).all()
     res = []
     for t in trades:
-        cost_basis = t.total - (t.realized_pnl or 0.0)
-        roi_pct = round(((t.realized_pnl or 0.0) / cost_basis) * 100, 2) if (cost_basis > 0 and t.side == "SELL") else 0.0
+        pnl = t.realized_pnl or 0.0
+        cost_basis = (t.total + pnl) if t.side == "COVER" else (t.total - pnl)
+        roi_pct = round((pnl / cost_basis) * 100, 2) if (cost_basis > 0 and t.side in ("SELL", "COVER")) else 0.0
         entry_p = round(cost_basis / t.quantity, 2) if (t.quantity > 0 and cost_basis > 0) else t.price
         charges = round(getattr(t, 'charges', 0.0) or 0.0, 2)
         res.append({
@@ -639,18 +662,24 @@ def complete_system_reset():
             account.cash_balance = 20000.0
         else:
             db.session.add(Account(cash_balance=20000.0))
-        
+
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        logger.exception("complete_system_reset DB commit failed")
+        return jsonify({
+            "success": False,
+            "error": f"Database commit failed during reset: {e}"
+        }), 500
+
+    if desk in ('all', 'alpha'):
         bot_instance.logs = []
         bot_instance.last_scan_summary = {
             "total_scanned": 0, "buys_found": 0, "sells_found": 0,
             "trades_executed": 0, "scanner_results": []
         }
         bot_instance.start_new_session()
-
-    try:
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
 
     return jsonify({
         "success": True,
@@ -908,8 +937,18 @@ def stop_all_bots():
     from app.services.bot import bot_instance
     try:
         alpha_res = bot_instance.stop()
+        ok = bool(alpha_res.get("success", True)) if isinstance(alpha_res, dict) else True
     except Exception as e:
+        logger.exception("stop_all_bots failed while stopping ALPHA bot")
         alpha_res = {"success": False, "error": str(e)}
+        ok = False
+
+    if not ok:
+        return jsonify({
+            "success": False,
+            "message": "Failed to stop ALPHA bot.",
+            "alpha": alpha_res
+        }), 500
 
     return jsonify({
         "success": True,
@@ -971,6 +1010,9 @@ def bot_cron():
     from app.services.bot import bot_instance
 
     cron_secret = os.environ.get('CRON_SECRET')
+    is_prod = any(k in os.environ for k in ('VERCEL', 'VERCEL_ENV', 'AWS_LAMBDA_FUNCTION_NAME'))
+    if is_prod and not cron_secret:
+        return jsonify({"error": "CRON_SECRET not configured"}), 500
     if cron_secret and request.headers.get('Authorization') != f"Bearer {cron_secret}":
         return jsonify({"error": "Unauthorized"}), 401
 
@@ -981,20 +1023,23 @@ def bot_cron():
     from datetime import timezone, timedelta
     now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
     excel_info = None
+    eod_error = None
     if now_ist.weekday() < 5 and (now_ist.hour * 60 + now_ist.minute) >= 15 * 60:
         try:
             bot_instance.auto_square_off_all_positions("3:00 PM EOD Auto Square-Off")
             from app.services.alpha_report import export_daily_excel_report
             _, excel_info = export_daily_excel_report(now_ist.strftime("%Y-%m-%d"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.exception("EOD square-off or daily Excel export failed during cron")
+            eod_error = str(e)
 
     return jsonify({
         "status": "cron_executed",
         "timestamp": now_ist.strftime("%Y-%m-%d %H:%M:%S"),
-        "nifty_scanned": len(nifty_res),
+        "nifty_scanned": nifty_res.get("total_scanned", 0) if isinstance(nifty_res, dict) else 0,
         "nifty_bot_running": bot_instance.is_running,
-        "daily_excel": excel_info
+        "daily_excel": excel_info,
+        "eod_error": eod_error
     })
 
 
@@ -1004,7 +1049,13 @@ def download_alpha_daily_excel():
     from flask import send_file
     from app.services.alpha_report import export_daily_excel_report
     trade_date = request.args.get("date")
-    file_path, _ = export_daily_excel_report(trade_date)
+    if trade_date is not None:
+        trade_date = trade_date.strip()
+        try:
+            datetime.strptime(trade_date, "%Y-%m-%d")
+        except ValueError:
+            return jsonify({"success": False, "error": "Invalid date format; expected YYYY-MM-DD"}), 400
+    file_path, _ = export_daily_excel_report(trade_date or None)
     return send_file(
         file_path,
         as_attachment=True,
@@ -1035,10 +1086,13 @@ def update_alpha_position_sl_tp():
     pos = Position.query.filter_by(symbol=symbol).first()
     if not pos:
         return jsonify({"success": False, "message": f"Position {symbol} not found"}), 404
-    if data.get("stop_loss") is not None:
-        pos.stop_loss = round(float(data["stop_loss"]), 2)
-    if data.get("take_profit") is not None:
-        pos.take_profit = round(float(data["take_profit"]), 2)
+    try:
+        if data.get("stop_loss") is not None:
+            pos.stop_loss = round(_parse_finite_float(data["stop_loss"], "stop_loss", non_negative=True), 2)
+        if data.get("take_profit") is not None:
+            pos.take_profit = round(_parse_finite_float(data["take_profit"], "take_profit", non_negative=True), 2)
+    except ValueError as e:
+        return jsonify({"success": False, "error": str(e)}), 400
     db.session.commit()
     return jsonify({
         "success": True,
@@ -1073,9 +1127,18 @@ def bot_ai_scan_dry_run():
     verified_now = AIPredictionLearner.verify_due_predictions()
 
     body = request.get_json(silent=True) or {}
-    horizon_min = int(body.get('horizon', 30))
+    try:
+        horizon_min = _parse_int(body.get('horizon', 30), 'horizon', min_value=1, max_value=240)
+    except ValueError as e:
+        return jsonify({"success": False, "error": str(e)}), 400
     horizon_bars = max(3, min(12, horizon_min // 5))
-    symbols = body.get('symbols') or NIFTY_50_DEFAULT[:12]
+    raw_symbols = body.get('symbols')
+    if raw_symbols is None:
+        symbols = NIFTY_50_DEFAULT[:12]
+    else:
+        if not isinstance(raw_symbols, list) or not all(isinstance(s, str) and s.strip() for s in raw_symbols):
+            return jsonify({"success": False, "error": "symbols must be a list of non-empty strings"}), 400
+        symbols = [s.strip().upper() for s in raw_symbols[:50]]
 
     def _run_one(sym):
         try:
@@ -1727,7 +1790,8 @@ def run_bot_brain_trade_cycle():
     if not brain.get('connected'):
         return jsonify({'success': False, 'paper_only': True, 'brain': brain, 'executed_paper_trades': []}), 503
 
-    if not is_alpha_trading_hours() and not body.get('dry_run', False):
+    dry_run = bool(body.get('dry_run', False))
+    if not is_alpha_trading_hours() and not dry_run:
         bot_instance.add_log("🧠 [BRAIN HOLD] Outside Alpha trading hours (09:15–15:00 IST). No paper order placed.", "INFO")
         return jsonify({'success': True, 'paper_only': True, 'market_closed_hold': True, 'brain': brain, 'executed_paper_trades': []})
 
@@ -1735,6 +1799,13 @@ def run_bot_brain_trade_cycle():
     if brain.get('approved_candidates'):
         for c in brain['approved_candidates'][:2]:
             side = 'BUY' if c['direction'] == 'LONG' else 'SELL'
+            if dry_run:
+                executed.append({
+                    'symbol': c['symbol'], 'side': side, 'quantity': c['quantity'],
+                    'price': c['price'], 'stop_loss': c['stop_loss'], 'take_profit': c['target_1'],
+                    'dry_run': True,
+                })
+                continue
             res = PaperTradingEngine.execute_order(c['symbol'], side, int(c['quantity']))
             if res.get('success'):
                 pos = Position.query.filter_by(symbol=c['symbol']).first()
@@ -1756,6 +1827,7 @@ def run_bot_brain_trade_cycle():
     return jsonify({
         'success': True,
         'paper_only': True,
+        'dry_run': dry_run,
         'brain': brain,
         'executed_paper_trades': executed,
     })
@@ -1997,20 +2069,21 @@ def api_phase16_consensus_symbol_horizon(symbol, horizon):
 def _load_real_paper_positions():
     """Read real open paper positions from DB (never fabricate positions)."""
     try:
-        from app.models.trading import BotTrade
-        rows = BotTrade.query.filter_by(status='OPEN').all()
+        from app.models.trading import Position
+        rows = Position.query.filter(Position.quantity > 0).all()
         return [{
             'symbol': r.symbol,
             'side': getattr(r, 'side', 'LONG') or 'LONG',
-            'qty': int(getattr(r, 'quantity', 0) or 0),
-            'entry_price': float(getattr(r, 'entry_price', 0) or 0),
-            'current_price': float(getattr(r, 'entry_price', 0) or 0),
+            'qty': int(round(float(getattr(r, 'quantity', 0) or 0))),
+            'entry_price': float(getattr(r, 'average_price', 0) or 0),
+            'current_price': float(getattr(r, 'average_price', 0) or 0),
             'stop_loss': float(getattr(r, 'stop_loss', 0) or 0),
             'sector': 'UNCLASSIFIED',
             'strategy': str(getattr(r, 'strategy_name', 'ALPHA') or 'ALPHA'),
             'horizon': '1H',
         } for r in rows]
     except Exception:
+        logger.exception("Failed to load real paper positions")
         return []
 
 
@@ -2116,22 +2189,30 @@ def api_phase18_exec_submit():
     missing = [k for k in required if k not in body]
     if missing:
         return jsonify({'success': False, 'error': f'Missing required fields: {missing}'}), 400
+    try:
+        qty = _parse_int(body['qty'], 'qty', min_value=1)
+        reference_price = _parse_finite_float(body['reference_price'], 'reference_price', positive=True)
+        relative_volume = _parse_finite_float(body.get('relative_volume', 1.0), 'relative_volume', non_negative=True)
+        risk_approved_qty = _parse_int(body.get('risk_approved_qty', 0), 'risk_approved_qty', min_value=0)
+        spread_pct = _parse_finite_float(body['spread_pct'], 'spread_pct', non_negative=True) if body.get('spread_pct') is not None else None
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
     ot = select_order_type(
-        spread_pct=body.get('spread_pct'),
+        spread_pct=spread_pct,
         volatility_state=str(body.get('volatility_state', 'NORMAL_VOLATILITY')),
-        relative_volume=float(body.get('relative_volume', 1.0)),
+        relative_volume=relative_volume,
         urgency=str(body.get('urgency', 'NORMAL')),
-        qty=int(body['qty']),
+        qty=qty,
     )
     order = oms_engine.create_and_submit(
         idempotency_key=str(body['idempotency_key']),
         symbol=str(body['symbol']),
         side=str(body['side']),
-        qty=int(body['qty']),
-        reference_price=float(body['reference_price']),
+        qty=qty,
+        reference_price=reference_price,
         order_type=ot['order_type'],
         risk_authorization_token=body.get('risk_authorization_token'),
-        risk_approved_qty=int(body.get('risk_approved_qty', 0)),
+        risk_approved_qty=risk_approved_qty,
         data_stale=bool(body.get('data_stale', False)),
         simulate_timeout=bool(body.get('simulate_timeout', False)),
         account_mode=str(body.get('account_mode', 'PAPER')),
@@ -2248,10 +2329,14 @@ def api_phase19_reserve():
     for k in ('proposal_id', 'symbol', 'amount_inr'):
         if k not in body:
             return jsonify({'success': False, 'error': f'Missing {k}'}), 400
+    try:
+        amount_inr = _parse_finite_float(body['amount_inr'], 'amount_inr', positive=True)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
     res = reservation_ledger.reserve(
         proposal_id=str(body['proposal_id']),
         symbol=str(body['symbol']),
-        amount_inr=float(body['amount_inr']),
+        amount_inr=amount_inr,
         available_capital_inr=float(platform_config.get().starting_capital_inr),
     )
     return jsonify({'success': res.get('status') != 'REJECTED', 'phase': 19, 'reservation': res}), (200 if res.get('status') != 'REJECTED' else 400)
@@ -2297,22 +2382,36 @@ def api_phase20_evaluate():
     missing = [k for k in required if k not in body]
     if missing:
         return jsonify({'success': False, 'error': f'Missing required fields: {missing}'}), 400
+    try:
+        entry_price = _parse_finite_float(body['entry_price'], 'entry_price', positive=True)
+        current_price = _parse_finite_float(body['current_price'], 'current_price', positive=True)
+        remaining_qty = _parse_int(body['remaining_qty'], 'remaining_qty', min_value=0)
+        initial_stop_loss = _parse_finite_float(body['initial_stop_loss'], 'initial_stop_loss', positive=True)
+        current_stop_loss = _parse_finite_float(body['current_stop_loss'], 'current_stop_loss', positive=True)
+        target_price = _parse_finite_float(body['target_price'], 'target_price', positive=True)
+        highest_price = _parse_finite_float(body['highest_price'], 'highest_price', positive=True) if body.get('highest_price') is not None else None
+        lowest_price = _parse_finite_float(body['lowest_price'], 'lowest_price', positive=True) if body.get('lowest_price') is not None else None
+        holding_minutes = _parse_int(body.get('holding_minutes', 0), 'holding_minutes', min_value=0)
+        data_age_minutes = _parse_finite_float(body.get('data_age_minutes', 0.0), 'data_age_minutes', non_negative=True)
+        ai_confidence_drop = _parse_finite_float(body.get('ai_confidence_drop', 0.0), 'ai_confidence_drop')
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
     res = position_mgmt_engine.evaluate_position(
         position_id=str(body['position_id']),
         symbol=str(body['symbol']),
         side=str(body['side']),
-        entry_price=float(body['entry_price']),
-        current_price=float(body['current_price']),
-        remaining_qty=int(body['remaining_qty']),
-        initial_stop_loss=float(body['initial_stop_loss']),
-        current_stop_loss=float(body['current_stop_loss']),
-        target_price=float(body['target_price']),
-        highest_price=body.get('highest_price'),
-        lowest_price=body.get('lowest_price'),
-        holding_minutes=int(body.get('holding_minutes', 0)),
-        data_age_minutes=float(body.get('data_age_minutes', 0.0)),
+        entry_price=entry_price,
+        current_price=current_price,
+        remaining_qty=remaining_qty,
+        initial_stop_loss=initial_stop_loss,
+        current_stop_loss=current_stop_loss,
+        target_price=target_price,
+        highest_price=highest_price,
+        lowest_price=lowest_price,
+        holding_minutes=holding_minutes,
+        data_age_minutes=data_age_minutes,
         thesis_reversed=bool(body.get('thesis_reversed', False)),
-        ai_confidence_drop=float(body.get('ai_confidence_drop', 0.0)),
+        ai_confidence_drop=ai_confidence_drop,
         regime_label=str(body.get('regime_label', 'NORMAL')),
         add_qty_approved=bool(body.get('add_qty_approved', False)),
         risk_veto=bool(body.get('risk_veto', False)),
@@ -2355,17 +2454,24 @@ def api_phase20_health():
 def _load_real_closed_trades():
     """Read real closed paper trades from DB (never fabricate trades or P&L)."""
     try:
-        from app.models.trading import BotTrade
-        rows = BotTrade.query.filter_by(status='CLOSED').all()
-        return [{
-            'symbol': r.symbol,
-            'status': r.status,
-            'strategy_name': str(getattr(r, 'strategy_name', 'ALPHA') or 'ALPHA'),
-            'gross_pnl': float(getattr(r, 'pnl', 0.0) or 0.0),
-            'charges': float(getattr(r, 'charges', 0.0) or 0.0),
-            'net_pnl': float(getattr(r, 'pnl', 0.0) or 0.0),
-        } for r in rows]
+        from app.models.trading import TradeHistory
+        rows = TradeHistory.query.filter(TradeHistory.side.in_(['SELL', 'COVER'])).order_by(TradeHistory.timestamp.desc()).all()
+        result = []
+        for r in rows:
+            charges = float(getattr(r, 'charges', 0.0) or 0.0)
+            net_pnl = float(getattr(r, 'realized_pnl', 0.0) or 0.0)
+            gross_pnl = round(net_pnl + charges, 2)
+            result.append({
+                'symbol': r.symbol,
+                'status': 'CLOSED',
+                'strategy_name': 'ALPHA',
+                'gross_pnl': gross_pnl,
+                'charges': round(charges, 2),
+                'net_pnl': round(net_pnl, 2),
+            })
+        return result
     except Exception:
+        logger.exception("Failed to load real closed trades")
         return []
 
 

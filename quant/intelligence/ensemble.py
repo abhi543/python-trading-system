@@ -61,8 +61,14 @@ def combine_direction_probabilities(
         w_list.append(w)
 
     if not usable:
-        # Safe fallback to simple equal average of all valid arrays
-        usable = [np.asarray(v, dtype=float) for v in probs_by_model.values() if np.asarray(v).ndim == 2]
+        # Safe fallback to simple equal average of all valid (n, 3) arrays
+        usable = [
+            np.asarray(v, dtype=float)
+            for v in probs_by_model.values()
+            if np.asarray(v).ndim == 2 and np.asarray(v).shape[1] == 3
+        ]
+        if not usable:
+            raise ValueError('No valid (n, 3) model probability arrays supplied to ensemble')
         w_list = [1.0] * len(usable)
 
     w_arr = np.array(w_list, dtype=float)
@@ -102,6 +108,8 @@ def combine_return_quantiles(
 
     if not names:
         names = [n for n, qd in quantiles_by_model.items() if all(k in qd for k in ('q10', 'q50', 'q90'))]
+        if not names:
+            raise ValueError('No valid quantile forecasts with q10/q50/q90 supplied to ensemble')
         w_list = [1.0] * len(names)
 
     w_arr = np.array(w_list, dtype=float)

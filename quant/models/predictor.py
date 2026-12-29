@@ -35,6 +35,9 @@ class QuantPredictor:
         dataset_version: str = 'nifty50_v1',
         data_quality_status: str = 'VALID',
     ) -> list[ModelPrediction]:
+        if features_df is None or len(features_df) == 0:
+            return []
+
         preds: list[ModelPrediction] = []
         for h in horizons:
             bundle = self.load_bundle(h, dataset_version)

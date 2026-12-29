@@ -40,8 +40,11 @@ class HybridPermissionGate:
         })
 
     def authorize_action(self, actor: str, action: str) -> bool:
-        a = actor.upper()
-        act = action.upper()
+        a = str(actor or '').strip().upper()
+        act = str(action or '').strip().upper()
+        if not a or not act:
+            self._log('PERMISSION_DENIED', a or 'UNKNOWN', f'Blocked {act or "UNKNOWN"}')
+            return False
         if act == 'PLACE_BROKER_ORDER':
             allowed = (a == 'EXECUTION_ENGINE')
         elif act == 'MODIFY_RISK_LIMITS':
@@ -81,13 +84,14 @@ class HybridPermissionGate:
             return {'allowed': False, 'order_state': 'REJECTED', 'reason': 'RISK_APPROVAL_REQUIRED (cannot bypass)'}
         if live_mode_requested and not live_trading_enabled:
             return {'allowed': False, 'order_state': 'REJECTED', 'reason': 'LIVE_TRADING_DISABLED'}
-        if not idempotency_key:
+        clean_key = str(idempotency_key).strip() if idempotency_key is not None else ''
+        if not clean_key:
             return {'allowed': False, 'order_state': 'REJECTED', 'reason': 'IDEMPOTENCY_KEY_REQUIRED'}
-        if idempotency_key in self._seen_idempotency_keys:
+        if clean_key in self._seen_idempotency_keys:
             return {'allowed': False, 'order_state': 'REJECTED', 'reason': 'DUPLICATE_ORDER_IDEMPOTENCY_KEY'}
 
-        self._seen_idempotency_keys.add(idempotency_key)
-        self._log('ORDER_APPROVED_FOR_SUBMISSION', actor, f'key={idempotency_key}')
+        self._seen_idempotency_keys.add(clean_key)
+        self._log('ORDER_APPROVED_FOR_SUBMISSION', str(actor or '').strip().upper(), f'key={clean_key}')
         return {'allowed': True, 'order_state': 'APPROVED', 'reason': 'Passed hybrid permission gate'}
 
     def trigger_emergency_shutdown(self, actor: str, reason: str = 'Manual operator shutdown') -> dict[str, Any]:

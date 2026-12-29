@@ -21,6 +21,15 @@ def reconcile_internal_vs_broker(
     internal_by_bid = {str(o.get('broker_order_id')): o for o in internal_orders if o.get('broker_order_id')}
     discrepancies: list[dict[str, Any]] = []
 
+    for io in internal_orders:
+        if not io.get('broker_order_id') and io.get('state') in ('UNKNOWN', 'RECONCILIATION_REQUIRED'):
+            discrepancies.append({
+                'type': 'UNRECONCILED_INTERNAL_ORDER',
+                'internal_order_id': io.get('internal_order_id'),
+                'state': io.get('state'),
+                'symbol': io.get('symbol'),
+            })
+
     for bid, io in internal_by_bid.items():
         bo = broker_by_id.get(bid)
         if not bo:

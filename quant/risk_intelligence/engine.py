@@ -71,6 +71,21 @@ class AdvancedRiskEngine:
                 broker_inconsistent=broker_inconsistent,
                 consensus_conflicts=consensus_conflicts,
             )
+            # Subtract prior approved reservations so concurrent/distinct proposals on the same snapshot cannot oversubscribe risk
+            reserved_cap = 0.0
+            reserved_loss = 0.0
+            reserved_count = 0
+            for prev in self._reservations.values():
+                if prev.get('approved_qty', 0) > 0:
+                    sz = prev.get('sizing') or {}
+                    reserved_cap += float(sz.get('estimated_capital_req_inr', 0.0) or 0.0)
+                    reserved_loss += float(sz.get('estimated_loss_at_stop_inr', 0.0) or 0.0) + float(sz.get('estimated_costs_inr', 0.0) or 0.0)
+                    reserved_count += 1
+
+            eff_avail_cap = max(0.0, snap['available_capital_inr'] - reserved_cap)
+            eff_daily_headroom = max(0.0, snap['daily_loss_headroom_inr'] - reserved_loss)
+            eff_open_count = snap['open_positions_count'] + reserved_count
+
             sizing = evaluate_trade_sizing_and_stop(
                 symbol=symbol,
                 side=side,
@@ -78,8 +93,8 @@ class AdvancedRiskEngine:
                 stop_loss=stop_loss,
                 target_price=target_price,
                 requested_qty=requested_qty,
-                available_capital_inr=snap['available_capital_inr'],
-                remaining_daily_loss_inr=snap['daily_loss_headroom_inr'],
+                available_capital_inr=eff_avail_cap,
+                remaining_daily_loss_inr=eff_daily_headroom,
                 size_multiplier=dyn['size_multiplier'],
             )
 
@@ -92,7 +107,7 @@ class AdvancedRiskEngine:
                 status = 'TEMPORARILY_BLOCKED'
                 approved_qty = 0
                 reason = '; '.join(dyn['reasons'])
-            elif snap['open_positions_count'] >= snap['max_simultaneous_positions']:
+            elif eff_open_count >= snap['max_simultaneous_positions']:
                 status = 'REJECTED'
                 approved_qty = 0
                 reason = f"Max simultaneous positions reached ({snap['max_simultaneous_positions']})"

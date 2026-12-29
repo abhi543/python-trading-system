@@ -5,12 +5,22 @@ run every candidate through Phase 10 Risk Approval and Phase 11 Entry Timing,
 and STRICTLY RESPECT NO_TRADE / INSUFFICIENT_DATA / REJECTED decisions.
 Paper trading ONLY — zero live broker orders!
 """
+import math
 from typing import Any
 
 from quant.execution.entry_timing import evaluate_entry_timing
 from quant.multifactor.levels import compute_analytical_levels
 from quant.risk.approval_engine import evaluate_trade_approval
 from quant.risk.profile import RiskProfile
+
+
+def _safe_float(val: Any, default: float = 0.0) -> float:
+    if val is None:
+        return default
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return default
 
 
 def evaluate_brain_candidates(
@@ -39,8 +49,16 @@ def evaluate_brain_candidates(
             no_trade_count += 1
             continue
 
-        price = float(r.get('reference_price', 0.0))
-        if price <= 0:
+        sym = r.get('symbol')
+        if not sym:
+            no_trade_count += 1
+            continue
+
+        price = _safe_float(r.get('reference_price'), 0.0)
+        q10 = _safe_float(r.get('q10_return'), -0.005)
+        q50 = _safe_float(r.get('q50_return'), 0.0)
+        q90 = _safe_float(r.get('q90_return'), 0.005)
+        if not (math.isfinite(price) and price > 0 and math.isfinite(q10) and math.isfinite(q50) and math.isfinite(q90)):
             no_trade_count += 1
             continue
 
@@ -48,25 +66,27 @@ def evaluate_brain_candidates(
         levels = compute_analytical_levels(
             price=price,
             direction=direction,
-            q10_return=float(r.get('q10_return', -0.005)),
-            q50_return=float(r.get('q50_return', 0.0)),
-            q90_return=float(r.get('q90_return', 0.005)),
+            q10_return=q10,
+            q50_return=q50,
+            q90_return=q90,
         )
-        ai_quality = 'HIGH_QUALITY' if float(r.get('quality_score', 0)) >= 75 else (
-            'MODERATE_QUALITY' if float(r.get('quality_score', 0)) >= 55 else 'LOW_QUALITY'
+        quality_score = _safe_float(r.get('quality_score'), 0.0)
+        agreement_score = _safe_float(r.get('agreement_score'), 0.0)
+        ai_quality = 'HIGH_QUALITY' if quality_score >= 75 else (
+            'MODERATE_QUALITY' if quality_score >= 55 else 'LOW_QUALITY'
         )
         if trading_days < 20 or health_status == 'INSUFFICIENT_DATA':
             ai_quality = 'INSUFFICIENT_DATA'
 
         approval = evaluate_trade_approval(
-            symbol=str(r['symbol']),
-            sector=str(r.get('sector', 'Other')),
+            symbol=str(sym),
+            sector=str(r.get('sector') or 'Other'),
             entry_price=price,
             stop_loss=levels['invalidation_stop'],
             target_price=levels['target_1'],
             profile=prof,
             ai_quality_status=ai_quality,
-            multi_factor_confirmed=(float(r.get('agreement_score', 0.0)) >= 0.70),
+            multi_factor_confirmed=(agreement_score >= 0.70),
             regime=regime,
             open_positions=open_positions or [],
             daily_net_pnl=daily_net_pnl,
@@ -81,7 +101,7 @@ def evaluate_brain_candidates(
         )
 
         entry = {
-            'symbol': r['symbol'],
+            'symbol': sym,
             'direction': 'LONG' if direction == 'UP' else 'SHORT',
             'price': round(price, 2),
             'stop_loss': levels['invalidation_stop'],
@@ -197,11 +217,22 @@ def fetch_live_brain_status(horizon: str = '1h', profile: RiskProfile | None = N
             open_positions=open_positions,
         )
     except Exception as e:
+        try:
+            db.session.rollback()
+        except Exception:
+            pass
         return {
             'connected': False,
             'paper_only': True,
             'error': str(e)[:200],
+            'regime': 'UNCERTAIN',
+            'trading_days': 0,
+            'health_status': 'INSUFFICIENT_DATA',
+            'total_evaluated': 0,
+            'no_trade_count': 0,
             'approved_count': 0,
+            'rejected_count': 0,
             'approved_candidates': [],
+            'rejected_candidates': [],
             'summary': 'Brain temporarily unreachable — Alpha will not force unverified trades.',
         }

@@ -11,7 +11,7 @@ def compute_returns(df: pd.DataFrame, periods: tuple[int, ...] = (1, 2, 3, 5, 10
     open_ = df['open'].astype(float)
 
     for p in periods:
-        r = close.pct_change(p)
+        r = close.pct_change(p).replace([np.inf, -np.inf], np.nan)
         out[f'ret_{p}'] = r
         out[f'log_ret_{p}'] = np.log(safe_div(close, close.shift(p))).replace([np.inf, -np.inf], np.nan)
         out[f'pct_ret_{p}'] = r * 100.0
@@ -43,13 +43,13 @@ def compute_moving_averages(
         sma = close.rolling(w, min_periods=w).mean()
         out[f'sma_{w}'] = sma
         out[f'dist_sma_{w}'] = safe_div(close - sma, sma)
-        out[f'sma_{w}_slope'] = sma.pct_change(3)
+        out[f'sma_{w}_slope'] = sma.pct_change(3).replace([np.inf, -np.inf], np.nan)
 
     for w in ema_windows:
         ema = close.ewm(span=w, adjust=False, min_periods=w).mean()
         out[f'ema_{w}'] = ema
         out[f'dist_ema_{w}'] = safe_div(close - ema, ema)
-        out[f'ema_{w}_slope'] = ema.pct_change(3)
+        out[f'ema_{w}_slope'] = ema.pct_change(3).replace([np.inf, -np.inf], np.nan)
 
     # Key EMA spreads & crossover states
     for fast, slow in ((9, 20), (20, 50), (50, 200)):

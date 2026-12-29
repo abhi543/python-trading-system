@@ -291,7 +291,7 @@
         const rows = aiLabData.stocks.filter(s => {
             const h1 = (s.horizons && s.horizons['1h']) || {};
             const matchFilter = activeAiFilter === 'ALL' || h1.decision_status === activeAiFilter;
-            const matchSearch = !q || s.display_name.includes(q) || (s.sector || '').toUpperCase().includes(q);
+            const matchSearch = !q || String(s.display_name || '').toUpperCase().includes(q) || String(s.sector || '').toUpperCase().includes(q);
             return matchFilter && matchSearch;
         });
         if (!rows.length) {
@@ -299,9 +299,10 @@
             return;
         }
         tbody.innerHTML = rows.map(s => {
-            const h1 = s.horizons['1h'] || {};
-            const h2 = s.horizons['2h'] || {};
-            const h3 = s.horizons['3h'] || {};
+            const hz = s.horizons || {};
+            const h1 = hz['1h'] || {};
+            const h2 = hz['2h'] || {};
+            const h3 = hz['3h'] || {};
             const upPct = h1.prob_up != null ? (h1.prob_up * 100).toFixed(0) + '%' : '--';
             const dnPct = h1.prob_down != null ? (h1.prob_down * 100).toFixed(0) + '%' : '--';
             const range = (h1.q10_price != null && h1.q90_price != null)
@@ -309,7 +310,7 @@
                 : '--';
             const reason = h1.no_trade_reason || (h1.decision_status === 'NO_TRADE' ? 'Too uncertain' : 'Passed safety checks (practice only)');
             return `<tr>
-                <td style="font-weight:700;">${s.display_name}<div style="font-size:10px; color:var(--text-muted); font-family:var(--font-sans,Inter,sans-serif); font-weight:500;">${s.sector || ''}</div></td>
+                <td style="font-weight:700;">${window.escapeHtml(s.display_name)}<div style="font-size:10px; color:var(--text-muted); font-family:var(--font-sans,Inter,sans-serif); font-weight:500;">${window.escapeHtml(s.sector || '')}</div></td>
                 <td>₹${Number(s.reference_price || 0).toFixed(2)}</td>
                 <td>${dirBadge(h1.predicted_direction)}</td>
                 <td>${upPct} / ${dnPct}</td>
@@ -318,7 +319,7 @@
                 <td>${h1.q50_return != null ? fmtPct(h1.q50_return) : '--'}</td>
                 <td>${range}</td>
                 <td>${decisionBadge(h1.decision_status)}</td>
-                <td class="ailab-reason">${reason}</td>
+                <td class="ailab-reason">${window.escapeHtml(reason)}</td>
             </tr>`;
         }).join('');
     }
@@ -346,8 +347,8 @@
                 const netExp = Number(ex.net_expectancy_pct || 0);
                 const expColor = netExp > 0 ? '#10b981' : (netExp < 0 ? '#ef4444' : 'var(--text-muted)');
                 out.push(`<tr>
-                    <td style="font-weight:700;">${ev.horizon}</td>
-                    <td style="font-family:var(--font-sans,Inter,sans-serif);">${niceName[k] || k}</td>
+                    <td style="font-weight:700;">${window.escapeHtml(ev.horizon)}</td>
+                    <td style="font-family:var(--font-sans,Inter,sans-serif);">${window.escapeHtml(niceName[k] || k)}</td>
                     <td>${tm.accuracy != null ? (tm.accuracy * 100).toFixed(1) + '%' : '--'}</td>
                     <td>${tm.log_loss != null ? Number(tm.log_loss).toFixed(4) : '--'}</td>
                     <td>${ex.eligible_signals != null ? ex.eligible_signals : 0}</td>
@@ -362,10 +363,14 @@
         try {
             const res = await fetch('/api/ai-lab/overview');
             const data = await res.json();
+            if (!res.ok || data.success === false) {
+                throw new Error(data.error || data.message || `HTTP ${res.status}`);
+            }
             aiLabData = data;
-            document.getElementById('banner-days').textContent = data.trading_days || 5;
+            const tradingDays = data.trading_days ?? 0;
+            document.getElementById('banner-days').textContent = tradingDays;
             document.getElementById('kpi-stocks').textContent = data.total_stocks || 0;
-            document.getElementById('kpi-days').textContent = (data.trading_days || 0) + ' days';
+            document.getElementById('kpi-days').textContent = tradingDays + ' days';
             const c = data.counts_1h || {};
             document.getElementById('kpi-signals').textContent = `${c.UP_CANDIDATE || 0} / ${c.DOWN_CANDIDATE || 0}`;
             document.getElementById('kpi-notrade').textContent = `NO TRADE: ${c.NO_TRADE || 0}`;
@@ -375,11 +380,12 @@
             }
             renderAiStocks();
             renderAiEvals();
-            loadAiIntelligence();
-            loadAiAccountability();
             if (window.lucide) lucide.createIcons();
         } catch (e) {
-            document.getElementById('ailab-stocks-body').innerHTML = '<tr><td colspan="10" class="ailab-empty">Could not load AI Lab right now. Please try again.</td></tr>';
+            document.getElementById('ailab-stocks-body').innerHTML = `<tr><td colspan="10" class="ailab-empty" style="color:#ef4444;">Could not load AI Lab: ${window.escapeHtml(e.message)}</td></tr>`;
+        } finally {
+            loadAiIntelligence();
+            loadAiAccountability();
         }
     }
 
@@ -387,6 +393,9 @@
         try {
             const res = await fetch('/api/ai-lab/intelligence');
             const d = await res.json();
+            if (!res.ok || d.success === false) {
+                throw new Error(d.error || d.message || `HTTP ${res.status}`);
+            }
             if (d.regime) {
                 document.getElementById('kpi-regime').textContent = (d.regime.regime || 'TRANSITION').replace('_', ' ');
                 document.getElementById('kpi-regime-sub').textContent = d.regime.reason || '';
@@ -400,18 +409,18 @@
             } else {
                 ib.innerHTML = d.rankings_1h.map(r => {
                     const netPct = Number(r.net_return_est_pct || 0) * 100;
-                    const netCol = netPct > 0 ? '#10b981' : '#ef4444';
+                    const netCol = netPct > 0 ? '#10b981' : (netPct < 0 ? '#ef4444' : 'var(--text-muted)');
                     const codes = (r.reason_codes || []).join(', ') || 'Passed checks';
                     return `<tr>
-                        <td>${r.rank}</td>
-                        <td style="font-weight:700;">${r.display_name}</td>
+                        <td>${window.escapeHtml(r.rank)}</td>
+                        <td style="font-weight:700;">${window.escapeHtml(r.display_name)}</td>
                         <td>${dirBadge(r.direction)}</td>
-                        <td>${(Number(r.agreement_score || 0) * 100).toFixed(0)}% <span style="color:var(--text-muted);font-size:10px;">(${r.disagreement_level})</span></td>
+                        <td>${(Number(r.agreement_score || 0) * 100).toFixed(0)}% <span style="color:var(--text-muted);font-size:10px;">(${window.escapeHtml(r.disagreement_level)})</span></td>
                         <td style="font-weight:700;">${Number(r.quality_score || 0).toFixed(1)}</td>
                         <td>${fmtPct(r.q50_return)}</td>
                         <td style="color:${netCol}; font-weight:700;">${netPct >= 0 ? '+' : ''}${netPct.toFixed(2)}%</td>
                         <td>${decisionBadge(r.decision_status)}</td>
-                        <td class="ailab-reason">${codes}</td>
+                        <td class="ailab-reason">${window.escapeHtml(codes)}</td>
                     </tr>`;
                 }).join('');
             }
@@ -431,8 +440,8 @@
                     const ex = m.expectancy || {};
                     const netE = Number(ex.net_expectancy_pct || 0);
                     return `<tr>
-                        <td style="font-weight:700;">${c.horizon}</td>
-                        <td style="font-family:var(--font-sans,Inter,sans-serif);">${labelMap[c.strategy] || c.strategy}</td>
+                        <td style="font-weight:700;">${window.escapeHtml(c.horizon)}</td>
+                        <td style="font-family:var(--font-sans,Inter,sans-serif);">${window.escapeHtml(labelMap[c.strategy] || c.strategy)}</td>
                         <td>${dm.accuracy != null ? (dm.accuracy * 100).toFixed(1) + '%' : '--'}</td>
                         <td>${dm.log_loss != null ? Number(dm.log_loss).toFixed(4) : '--'}</td>
                         <td>${qm.q10_q90_coverage != null ? (qm.q10_q90_coverage * 100).toFixed(1) + '%' : '--'}</td>
@@ -441,7 +450,8 @@
                 }).join('');
             }
         } catch (e) {
-            document.getElementById('ailab-intel-body').innerHTML = '<tr><td colspan="9" class="ailab-empty">Phase 5 intelligence temporarily unavailable.</td></tr>';
+            document.getElementById('ailab-intel-body').innerHTML = `<tr><td colspan="9" class="ailab-empty" style="color:#ef4444;">Phase 5 intelligence unavailable: ${window.escapeHtml(e.message)}</td></tr>`;
+            document.getElementById('ailab-comp-body').innerHTML = '<tr><td colspan="6" class="ailab-empty">Comparison unavailable.</td></tr>';
         }
     }
 
@@ -449,12 +459,17 @@
         try {
             const res = await fetch('/api/ai-lab/accountability');
             const a = await res.json();
+            if (!res.ok || a.success === false) {
+                throw new Error(a.error || a.message || `HTTP ${res.status}`);
+            }
             document.getElementById('acc-total').textContent = a.total_predictions ?? '--';
             document.getElementById('acc-done').textContent = a.completed_outcomes ?? '--';
             document.getElementById('acc-pending').textContent = a.pending_outcomes ?? '--';
             document.getElementById('acc-acc').textContent = a.direction_accuracy != null ? (a.direction_accuracy * 100).toFixed(1) + '%' : 'Waiting';
             document.getElementById('acc-drift').textContent = a.drift_events ?? 0;
-        } catch (e) {}
+        } catch (e) {
+            document.getElementById('acc-acc').textContent = 'Err';
+        }
     }
 
     document.addEventListener('DOMContentLoaded', loadAiLab);

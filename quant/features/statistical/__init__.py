@@ -17,7 +17,7 @@ def compute_statistical_features(
     l = df['low'].astype(float)
     c = df['close'].astype(float)
 
-    ret_1 = c.pct_change(1)
+    ret_1 = c.pct_change(1).replace([np.inf, -np.inf], np.nan)
     log_hl = np.log(safe_div(h, l)).replace([np.inf, -np.inf], np.nan)
     log_co = np.log(safe_div(c, o)).replace([np.inf, -np.inf], np.nan)
     log_ho = np.log(safe_div(h, o)).replace([np.inf, -np.inf], np.nan)
@@ -61,7 +61,7 @@ def compute_statistical_features(
     base_vol = out['ret_std_20']
     out['vol_accel_20'] = safe_div(out['ret_std_5'], base_vol)
     out['vol_pct_rank'] = base_vol.rolling(regime_window, min_periods=20).apply(
-        lambda x: float(np.mean(x <= x[-1])), raw=True
+        lambda x: np.nan if np.isnan(x[-1]) else float(np.mean(x <= x[-1])), raw=True
     )
 
     # Trailing volatility regime: 0=Low, 1=Normal, 2=High, 3=Extreme

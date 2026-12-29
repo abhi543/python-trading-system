@@ -11,6 +11,7 @@ Always comfortable returning NO_ALLOCATION and leaving capital unused.
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from app.services.platform_config import platform_config
@@ -69,9 +70,19 @@ def allocate_portfolio_capital(
         total_cap * (cfg.max_stock_exposure_pct / 100.0) / max(cfg.max_leverage, 1.0),
     )
 
+    def _opp_score(o: dict[str, Any]) -> float:
+        raw = o.get('opportunity_score')
+        if raw is None:
+            return 1.0
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            return 1.0
+        return max(1.0, val) if math.isfinite(val) else 1.0
+
     if method in ('risk_weighted', 'correlation_aware', 'conservative_preservation'):
-        total_score = sum(max(1.0, float(o.get('opportunity_score', 1.0))) for o in selected)
-        raw_weights = [max(1.0, float(o.get('opportunity_score', 1.0))) / total_score for o in selected]
+        total_score = sum(_opp_score(o) for o in selected)
+        raw_weights = [_opp_score(o) / total_score for o in selected]
     else:
         raw_weights = [1.0 / len(selected)] * len(selected)
 

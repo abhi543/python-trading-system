@@ -65,7 +65,8 @@ def evaluate_trade_sizing_and_stop(
         cfg.starting_capital_inr * (cfg.max_risk_per_trade_pct / 100.0) * mult,
         max(0.0, remaining_daily_loss_inr),
     )
-    qty_by_risk = math.floor(max_trade_risk_inr / per_share_risk) if per_share_risk > 0 else 0
+    per_share_total_risk = per_share_risk + entry_price * _RT_COST
+    qty_by_risk = math.floor(max_trade_risk_inr / per_share_total_risk) if per_share_total_risk > 0 else 0
     qty_by_margin = math.floor((available_capital_inr * cfg.max_leverage) / entry_price)
     max_allowed = max(0, min(qty_by_risk, qty_by_margin))
     approved = max(0, min(int(requested_qty), max_allowed))

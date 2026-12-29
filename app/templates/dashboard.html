@@ -1213,10 +1213,14 @@
         loadCandles(activeSymbol);
     }
 
-    async function loadCandles(symbol) {
+    let symbolRequestSeq = 0;
+
+    async function loadCandles(symbol, reqSeq = symbolRequestSeq) {
         try {
             const res = await fetch(`/api/candles/${encodeURIComponent(symbol)}?period=${activePeriod}&interval=${activeInterval}`);
+            if (!res.ok) return;
             const data = await res.json();
+            if (reqSeq !== symbolRequestSeq) return;
             const raw = Array.isArray(data) ? data : (data.candles || []);
             if (!raw.length || !candleSeries) return;
 
@@ -1248,10 +1252,12 @@
         }
     }
 
-    async function refreshQuote(symbol) {
+    async function refreshQuote(symbol, reqSeq = symbolRequestSeq) {
         try {
             const res = await fetch(`/api/quote/${encodeURIComponent(symbol)}`);
+            if (!res.ok) return;
             const q = await res.json();
+            if (reqSeq !== symbolRequestSeq) return;
             if (!q || q.error) return;
             currentLTP = Number(q.price || q.ltp || 0);
             const chgPct = Number(q.percent_change ?? q.change_pct ?? q.changePercent ?? 0);
@@ -1287,7 +1293,7 @@
         else if (lastAiForecast.signal === 'BUY') setOrderSide('BUY');
     };
 
-    async function loadAiForecast(sym) {
+    async function loadAiForecast(sym, reqSeq = symbolRequestSeq) {
         const priceEl = document.getElementById('ai-pred-price');
         const retEl = document.getElementById('ai-pred-ret');
         const rangeEl = document.getElementById('ai-pred-range');
@@ -1299,7 +1305,12 @@
         if (!priceEl) return;
         try {
             const res = await fetch(`/api/ai/predict/${encodeURIComponent(sym)}?horizon=${aiHorizonMinutes}`);
+            if (!res.ok) {
+                if (reqSeq === symbolRequestSeq) drvEl.textContent = `AI forecast unavailable (HTTP ${res.status})`;
+                return;
+            }
             const d = await res.json();
+            if (reqSeq !== symbolRequestSeq) return;
             lastAiForecast = d;
             if (d.error) {
                 priceEl.textContent = '₹--';
@@ -1324,13 +1335,16 @@
     }
 
     window.selectSymbol = function(sym) {
+        const reqSeq = ++symbolRequestSeq;
         activeSymbol = sym.includes('.') ? sym : `${sym}.NS`;
+        currentLTP = 0;
+        lastAiForecast = null;
         document.getElementById('chart-active-symbol').textContent = activeSymbol.replace('.NS', '');
         document.getElementById('order-symbol-input').value = activeSymbol;
         setOrderSide(orderSide);
-        refreshQuote(activeSymbol);
-        loadCandles(activeSymbol);
-        loadAiForecast(activeSymbol);
+        refreshQuote(activeSymbol, reqSeq);
+        loadCandles(activeSymbol, reqSeq);
+        loadAiForecast(activeSymbol, reqSeq);
         const dd = document.getElementById('symbol-dropdown');
         if (dd) dd.classList.remove('open');
     };
@@ -1356,12 +1370,12 @@
         }).slice(0, 15);
 
         listEl.innerHTML = filtered.map(s => {
-            const sym = typeof s === 'string' ? s : s.symbol;
-            const name = typeof s === 'string' ? '' : (s.name || '');
+            const sym = String(typeof s === 'string' ? s : (s.symbol || ''));
+            const name = String(typeof s === 'string' ? '' : (s.name || ''));
             return `
-                <button type="button" class="symbol-dropdown-item" onclick="window.selectSymbol('${sym}')">
-                    <span style="font-family: var(--font-mono); font-weight: 700; font-size: 12px;">${sym.replace('.NS', '')}</span>
-                    <span class="symbol-dropdown-item-name">${name}</span>
+                <button type="button" class="symbol-dropdown-item" data-sym="${window.escapeHtml(sym)}" onclick="window.selectSymbol(this.dataset.sym)">
+                    <span style="font-family: var(--font-mono); font-weight: 700; font-size: 12px;">${window.escapeHtml(sym.replace('.NS', ''))}</span>
+                    <span class="symbol-dropdown-item-name">${window.escapeHtml(name)}</span>
                 </button>
             `;
         }).join('');
@@ -1434,7 +1448,7 @@
                 window.showGlobalToast(`${orderSide} ${qty} ${activeSymbol} executed`, 'success');
                 await Promise.all([loadPortfolio(), loadTrades()]);
             } else {
-                window.showGlobalToast(data.error || 'Order rejected', 'error');
+                window.showGlobalToast(data.message || data.error || 'Order rejected', 'error');
             }
         } catch (err) {
             window.showGlobalToast('Order error: ' + err.message, 'error');
@@ -1507,14 +1521,14 @@
             const exitSide = side === 'SHORT' || qty < 0 ? 'BUY' : 'SELL';
             return `
                 <tr>
-                    <td data-label="Symbol"><button type="button" class="symbol-link-btn" onclick="window.selectSymbol('${sym}')">${sym.replace('.NS', '')}</button></td>
-                    <td data-label="Side"><span class="delta-chip ${side === 'SHORT' ? 'negative' : ''}">${side}</span></td>
+                    <td data-label="Symbol"><button type="button" class="symbol-link-btn" data-sym="${window.escapeHtml(sym)}" onclick="window.selectSymbol(this.dataset.sym)">${window.escapeHtml(String(sym || '').replace('.NS', ''))}</button></td>
+                    <td data-label="Side"><span class="delta-chip ${side === 'SHORT' ? 'negative' : ''}">${window.escapeHtml(side)}</span></td>
                     <td data-label="Qty" class="num">${Math.abs(qty)}</td>
                     <td data-label="Avg Entry" class="num">${window.formatINR(entry)}</td>
                     <td data-label="LTP" class="num">${window.formatINR(ltp)}</td>
                     <td data-label="Unrealized P&L" class="num ${pnl < 0 ? 'val-loss' : 'val-profit'}">${window.formatSignedINR(pnl)}</td>
                     <td data-label="Action" class="num">
-                        <button type="button" class="pro-btn" style="padding: 4px 10px; font-size: 11px;" onclick="quickClosePosition('${sym}', '${exitSide}', ${Math.abs(qty)})">Exit</button>
+                        <button type="button" class="pro-btn" style="padding: 4px 10px; font-size: 11px;" data-sym="${window.escapeHtml(sym)}" data-side="${window.escapeHtml(exitSide)}" onclick="quickClosePosition(this.dataset.sym, this.dataset.side, ${Math.abs(qty)})">Exit</button>
                     </td>
                 </tr>
             `;
@@ -1528,9 +1542,12 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ symbol: sym, side, quantity: qty })
             });
-            if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success !== false) {
                 window.showGlobalToast(`Closed ${sym}`, 'success');
                 await Promise.all([loadPortfolio(), loadTrades()]);
+            } else {
+                window.showGlobalToast(data.message || data.error || `Exit failed (HTTP ${res.status})`, 'error');
             }
         } catch (e) {
             window.showGlobalToast('Exit failed: ' + e.message, 'error');
@@ -1540,12 +1557,15 @@
     window.exitAllTerminalPositions = async function() {
         try {
             const res = await fetch('/api/terminal/exit-all', { method: 'POST' });
-            if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success !== false) {
                 window.showGlobalToast('All terminal positions squared off', 'success');
                 await Promise.all([loadPortfolio(), loadTrades()]);
+            } else {
+                window.showGlobalToast(data.message || data.error || `Square off failed (HTTP ${res.status})`, 'error');
             }
         } catch (e) {
-            window.showGlobalToast('Square off failed', 'error');
+            window.showGlobalToast('Square off failed: ' + e.message, 'error');
         }
     };
 
@@ -1567,9 +1587,9 @@
                 const hasPnl = t.realized_pnl !== undefined && t.realized_pnl !== null;
                 return `
                     <tr>
-                        <td data-label="Time" class="tabular-num" style="color: var(--text-muted); font-size: 12px;">${t.timestamp || t.time || '--'}</td>
-                        <td data-label="Symbol" class="tabular-num" style="font-weight: 700;">${(t.symbol || '').replace('.NS', '')}</td>
-                        <td data-label="Side"><span class="delta-chip ${t.side === 'SELL' ? 'negative' : ''}">${t.side}</span></td>
+                        <td data-label="Time" class="tabular-num" style="color: var(--text-muted); font-size: 12px;">${window.escapeHtml(t.timestamp || t.time || '--')}</td>
+                        <td data-label="Symbol" class="tabular-num" style="font-weight: 700;">${window.escapeHtml(String(t.symbol || '').replace('.NS', ''))}</td>
+                        <td data-label="Side"><span class="delta-chip ${t.side === 'SELL' ? 'negative' : ''}">${window.escapeHtml(t.side || '')}</span></td>
                         <td data-label="Qty" class="num">${t.quantity || t.qty || 0}</td>
                         <td data-label="Price" class="num">${window.formatINR(t.price || 0)}</td>
                         <td data-label="Realized P&L" class="num ${hasPnl ? (pnl < 0 ? 'val-loss' : (pnl > 0 ? 'val-profit' : '')) : ''}">${hasPnl ? window.formatSignedINR(pnl) : '--'}</td>

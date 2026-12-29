@@ -16,7 +16,7 @@ def compute_execution_costs(
 ) -> dict[str, Any]:
     cfg = IntradayCostConfig()
     entry_val = abs(entry_price * qty)
-    exit_val = abs((exit_price if exit_price is not None else entry_price) * qty)
+    exit_val = abs(exit_price * qty) if exit_price is not None else 0.0
     turnover = entry_val + exit_val
 
     brokerage = min(20.0, entry_val * cfg.brokerage_pct_per_leg) + (

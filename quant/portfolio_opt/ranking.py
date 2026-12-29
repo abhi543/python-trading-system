@@ -6,6 +6,7 @@ Never treats AI confidence as a guaranteed probability of profit.
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -60,6 +61,8 @@ def rank_consensus_opportunities(
         net_move = float(rec.get('expected_net_move_pct', 0.0) or 0.0)
         tqs = float(rec.get('trade_quality_score', 0.0) or 0.0)
         cs = abs(float(rec.get('consensus_score', 0.0) or 0.0))
+        if not (math.isfinite(net_move) and math.isfinite(tqs) and math.isfinite(cs)):
+            continue
         if not rec.get('clears_cost') or net_move <= 0:
             continue
 

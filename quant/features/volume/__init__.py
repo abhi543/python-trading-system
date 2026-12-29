@@ -12,9 +12,9 @@ def compute_relative_volume(df: pd.DataFrame) -> pd.DataFrame:
         out[f'vol_sma_{w}'] = v.rolling(w, min_periods=w).mean()
     out['rvol_20'] = safe_div(v, out['vol_sma_20'])
     out['vol_pct_rank_20'] = v.rolling(20, min_periods=10).apply(
-        lambda x: float(np.mean(x <= x[-1])), raw=True
+        lambda x: np.nan if np.isnan(x[-1]) else float(np.mean(x <= x[-1])), raw=True
     )
-    out['vol_accel_5'] = out['vol_sma_5'].pct_change(3)
+    out['vol_accel_5'] = out['vol_sma_5'].pct_change(3).replace([np.inf, -np.inf], np.nan)
     med20 = v.rolling(20, min_periods=10).median()
     out['vol_dev_median_20'] = safe_div(v - med20, med20)
     return out
@@ -40,7 +40,7 @@ def compute_session_vwap(df: pd.DataFrame, atr_14: pd.Series | None = None) -> p
     out['session_vwap'] = vwap
     out['vwap_dist'] = safe_div(c - vwap, vwap)
     out['vwap_slope_3'] = vwap.diff(3) / 3.0
-    out['vwap_chg_1'] = vwap.pct_change(1)
+    out['vwap_chg_1'] = vwap.pct_change(1).replace([np.inf, -np.inf], np.nan)
     out['above_vwap'] = np.where(vwap.notna(), np.where(c >= vwap, 1.0, 0.0), np.nan)
     if atr_14 is not None:
         out['vwap_dist_atr'] = safe_div(c - vwap, atr_14)
@@ -67,7 +67,7 @@ def compute_money_flow(df: pd.DataFrame) -> pd.DataFrame:
     out['cmf_20'] = safe_div(mfv.rolling(20, min_periods=10).sum(), v.rolling(20, min_periods=10).sum())
 
     # Money flow ratio proxy & price-volume correlation
-    ret_1 = c.pct_change(1)
+    ret_1 = c.pct_change(1).replace([np.inf, -np.inf], np.nan)
     out['pv_corr_20'] = ret_1.rolling(20, min_periods=10).corr(v)
     out['pv_divergence_proxy'] = np.sign(c.diff(5)) * (-np.sign(obv.diff(5)))
     return out
@@ -94,10 +94,13 @@ def compute_volume_profile_approx(df: pd.DataFrame, n_bins: int = 24) -> pd.Data
             start_idx = i
         win_tp = tp[start_idx:i + 1]
         win_v = vol[start_idx:i + 1]
-        tot_v = float(np.nansum(win_v))
+        finite_mask = np.isfinite(win_tp) & np.isfinite(win_v) & (win_v >= 0)
+        win_tp = win_tp[finite_mask]
+        win_v = win_v[finite_mask]
+        tot_v = float(win_v.sum())
         if len(win_tp) < 3 or tot_v <= 0:
             continue
-        p_min, p_max = float(np.nanmin(win_tp)), float(np.nanmax(win_tp))
+        p_min, p_max = float(win_tp.min()), float(win_tp.max())
         if p_max <= p_min:
             poc[i] = vah[i] = val[i] = p_min
             continue

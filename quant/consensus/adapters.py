@@ -36,9 +36,9 @@ def adapt_ai_forecast(
             source_version='phase14-v1',
         )
     d = str(p14_rec.get('direction', 'NEUTRAL')).upper()
-    conf = float(p14_rec.get('confidence', 0.33) or 0.33)
-    exp_pct = float(p14_rec.get('expected_change_percent', 0.0) or 0.0)
-    strength = min(1.0, abs(exp_pct) / 0.60)
+    conf = _num(p14_rec, 'confidence', 0.33)
+    exp_pct = _num(p14_rec, 'expected_change_percent', 0.0)
+    strength = min(1.0, abs(exp_pct) / 0.60) if np.isfinite(exp_pct) else 0.0
     warns = []
     if p14_rec.get('status') == 'PRACTICE_ONLY':
         warns.append('PRACTICE_ONLY (5d history)')
@@ -182,8 +182,18 @@ def adapt_sector(symbol: str, row: dict[str, Any] | None, market_ret5: float, ti
             direction='UNAVAILABLE', strength=0.0, reliability=0.0, confidence=0.0,
             data_quality=0.0, freshness='MISSING', warnings=['Stock return missing'],
         )
-    rel = (stk_ret - sec_ret) if np.isfinite(sec_ret) else (stk_ret - market_ret5)
-    label = 'vs sector' if np.isfinite(sec_ret) else 'vs Nifty proxy'
+    if np.isfinite(sec_ret):
+        rel = stk_ret - sec_ret
+        label = 'vs sector'
+    elif np.isfinite(market_ret5):
+        rel = stk_ret - market_ret5
+        label = 'vs Nifty proxy'
+    else:
+        return normalize_signal(
+            source='SECTOR', symbol=symbol, timestamp=timestamp,
+            direction='UNAVAILABLE', strength=0.0, reliability=0.0, confidence=0.0,
+            data_quality=0.0, freshness='MISSING', warnings=['Sector and market benchmark returns missing'],
+        )
     if rel >= 0.0020:
         direction = 'BULLISH'
     elif rel <= -0.0020:

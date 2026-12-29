@@ -89,6 +89,9 @@ async function loadMarket() {
     try {
         const res = await fetch('/api/platform/market');
         const d = await res.json();
+        if (!res.ok || d.success === false) {
+            throw new Error(d.error || d.message || `HTTP ${res.status}`);
+        }
         const r = d.regime || {};
         document.getElementById('mkt-regime').textContent = (r.regime || 'TRANSITION').replace('_', ' ');
         document.getElementById('mkt-regime-reason').textContent = `${r.reason || ''} (${((r.confidence||0)*100).toFixed(0)}% conf)`;
@@ -105,11 +108,11 @@ async function loadMarket() {
                 const col = x.change_pct >= 0 ? '#10b981' : '#ef4444';
                 const ist = x.timestamp_utc ? new Date(x.timestamp_utc).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '--';
                 return `<tr>
-                    <td style="font-weight:700;">${x.symbol}</td>
+                    <td style="font-weight:700;">${window.escapeHtml(x.symbol)}</td>
                     <td>${Number(x.price).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     <td style="color:${col}; font-weight:700;">${x.change_pct >= 0 ? '+' : ''}${Number(x.change_pct).toFixed(2)}%</td>
-                    <td>${x.timeframe}</td>
-                    <td style="font-family:var(--font-sans,Inter,sans-serif); color:var(--text-muted);">${ist}</td>
+                    <td>${window.escapeHtml(x.timeframe)}</td>
+                    <td style="font-family:var(--font-sans,Inter,sans-serif); color:var(--text-muted);">${window.escapeHtml(ist)}</td>
                 </tr>`;
             }).join('');
         }
@@ -121,8 +124,8 @@ async function loadMarket() {
             sb.innerHTML = d.sectors.map(s => {
                 const col = s.avg_q50_pct >= 0 ? '#10b981' : '#ef4444';
                 return `<tr>
-                    <td style="font-family:var(--font-sans,Inter,sans-serif); font-weight:700;">${s.sector}</td>
-                    <td>${s.stocks}</td>
+                    <td style="font-family:var(--font-sans,Inter,sans-serif); font-weight:700;">${window.escapeHtml(s.sector)}</td>
+                    <td>${window.escapeHtml(s.stocks)}</td>
                     <td style="color:${col}; font-weight:700;">${s.avg_q50_pct >= 0 ? '+' : ''}${Number(s.avg_q50_pct).toFixed(3)}%</td>
                     <td>${Number(s.avg_quality).toFixed(1)}</td>
                 </tr>`;
@@ -130,7 +133,7 @@ async function loadMarket() {
         }
         if (window.lucide) lucide.createIcons();
     } catch (e) {
-        document.getElementById('mkt-indices-body').innerHTML = '<tr><td colspan="5" style="padding:18px;text-align:center;color:var(--text-muted);">Could not load market intelligence right now.</td></tr>';
+        document.getElementById('mkt-indices-body').innerHTML = `<tr><td colspan="5" style="padding:18px;text-align:center;color:#ef4444;">Could not load market intelligence: ${window.escapeHtml(e.message || e)}</td></tr>`;
     }
 }
 document.addEventListener('DOMContentLoaded', loadMarket);

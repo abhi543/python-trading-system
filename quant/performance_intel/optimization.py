@@ -8,6 +8,7 @@ Hard safety guarantees:
 """
 from __future__ import annotations
 
+import math
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -29,10 +30,14 @@ def detect_performance_degradation(
             'note': f'Need >= {min_trades} closed trades before flagging degradation (have {n}).',
         }
     alerts: list[str] = []
-    if float(metrics.get('win_rate_pct', 0)) < min_win_rate_pct:
-        alerts.append(f'LOW_WIN_RATE: {metrics["win_rate_pct"]}% < {min_win_rate_pct}%')
-    if float(metrics.get('profit_factor', 0)) < min_profit_factor:
-        alerts.append(f'LOW_PROFIT_FACTOR: {metrics["profit_factor"]} < {min_profit_factor}')
+    raw_wr = metrics.get('win_rate_pct')
+    raw_pf = metrics.get('profit_factor')
+    wr = float(raw_wr) if raw_wr is not None else 0.0
+    pf = float(raw_pf) if raw_pf is not None else 0.0
+    if not math.isfinite(wr) or wr < min_win_rate_pct:
+        alerts.append(f'LOW_WIN_RATE: {wr}% < {min_win_rate_pct}%')
+    if not math.isfinite(pf) or pf < min_profit_factor:
+        alerts.append(f'LOW_PROFIT_FACTOR: {pf} < {min_profit_factor}')
     return {
         'status': 'DEGRADATION_ALERT' if alerts else 'HEALTHY',
         'alerts': alerts,

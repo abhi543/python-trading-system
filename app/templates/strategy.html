@@ -52,6 +52,9 @@ async function loadStrategy() {
     try {
         const res = await fetch('/api/platform/strategy');
         const d = await res.json();
+        if (!res.ok || d.success === false) {
+            throw new Error(d.error || d.message || `HTTP ${res.status}`);
+        }
         document.getElementById('st-regime').textContent = (d.regime || 'UNCERTAIN').replace('_', ' ');
         document.getElementById('st-rec').textContent = (d.recommendation && d.recommendation.decision) || 'NO_STRATEGY_RECOMMENDED';
         document.getElementById('st-rec-why').textContent = (d.recommendation && d.recommendation.reason) || '';
@@ -67,19 +70,19 @@ async function loadStrategy() {
                 const net = Number(r.net_expectancy_pct || 0);
                 const col = net > 0 ? '#10b981' : (net < 0 ? '#ef4444' : 'var(--text-muted)');
                 return `<tr>
-                    <td style="font-family:var(--font-sans,Inter,sans-serif); font-weight:700;">${r.name}</td>
-                    <td>${r.status}</td>
+                    <td style="font-family:var(--font-sans,Inter,sans-serif); font-weight:700;">${window.escapeHtml(r.name)}</td>
+                    <td>${window.escapeHtml(r.status)}</td>
                     <td>${r.accuracy != null ? (r.accuracy * 100).toFixed(1) + '%' : '--'}</td>
                     <td>${r.log_loss != null ? Number(r.log_loss).toFixed(4) : '--'}</td>
                     <td>${r.coverage != null ? (r.coverage * 100).toFixed(1) + '%' : '--'}</td>
-                    <td>${r.signals}</td>
+                    <td>${window.escapeHtml(r.signals)}</td>
                     <td style="color:${col}; font-weight:700;">${net >= 0 ? '+' : ''}${net.toFixed(3)}%</td>
                 </tr>`;
             }).join('');
         }
         if (window.lucide) lucide.createIcons();
     } catch (e) {
-        document.getElementById('st-body').innerHTML = '<tr><td colspan="7" style="padding:18px;text-align:center;color:var(--text-muted);">Could not load strategy intelligence.</td></tr>';
+        document.getElementById('st-body').innerHTML = `<tr><td colspan="7" style="padding:18px;text-align:center;color:#ef4444;">Could not load strategy intelligence: ${window.escapeHtml(e.message || e)}</td></tr>`;
     }
 }
 document.addEventListener('DOMContentLoaded', loadStrategy);

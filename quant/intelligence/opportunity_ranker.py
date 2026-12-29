@@ -33,7 +33,7 @@ class OpportunityRanker:
             item = dict(r)
             item['estimated_cost_pct'] = round(self.round_trip_cost_pct, 6)
             item['gross_return_est_pct'] = round(q50, 6)
-            item['net_return_est_pct'] = round(net_est if q50 >= 0 else -net_est, 6)
+            item['net_return_est_pct'] = round(net_est, 6)
             item['abs_net_edge_pct'] = round(net_est, 6)
             item['ranking_score'] = round(float(rank_score), 2)
             enriched.append(item)

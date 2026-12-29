@@ -5,6 +5,7 @@ IST session boundaries (09:15-15:30 IST). Never overwrites original predictions,
 never mixes overnight moves into intraday horizons, and never marks missing data
 as a prediction failure.
 """
+import math
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -30,10 +31,20 @@ def evaluate_single_outcome(
     neutral_band_pct: float = 0.0025,
 ) -> dict[str, Any]:
     """Pure calculation helper (unit-testable without DB)."""
+    if not (
+        math.isfinite(entry_price)
+        and math.isfinite(future_close)
+        and math.isfinite(q10_return)
+        and math.isfinite(q50_return)
+        and math.isfinite(q90_return)
+    ):
+        return {'outcome_status': 'INVALID_DATA'}
     if entry_price <= 0 or future_close <= 0:
         return {'outcome_status': 'INVALID_DATA'}
 
     actual_ret = (future_close - entry_price) / entry_price
+    if not math.isfinite(actual_ret):
+        return {'outcome_status': 'INVALID_DATA'}
     if actual_ret > neutral_band_pct:
         actual_dir = 'UP'
     elif actual_ret < -neutral_band_pct:
@@ -41,8 +52,10 @@ def evaluate_single_outcome(
     else:
         actual_dir = 'NEUTRAL'
 
-    mfe = ((max(path_highs) - entry_price) / entry_price) if path_highs else None
-    mae = ((min(path_lows) - entry_price) / entry_price) if path_lows else None
+    finite_highs = [x for x in path_highs if math.isfinite(x)] if path_highs else []
+    finite_lows = [x for x in path_lows if math.isfinite(x)] if path_lows else []
+    mfe = ((max(finite_highs) - entry_price) / entry_price) if finite_highs else None
+    mae = ((min(finite_lows) - entry_price) / entry_price) if finite_lows else None
 
     return {
         'outcome_status': 'COMPLETED',
@@ -61,7 +74,13 @@ def evaluate_single_outcome(
 def match_pending_outcomes_in_db(neutral_band_pct: float = 0.0025, limit: int = 500) -> dict[str, Any]:
     """Idempotently match pending `model_predictions` rows against completed same-session candles."""
     subq = db.session.query(PredictionOutcomeRow.prediction_id)
-    pending = ModelPredictionRow.query.filter(~ModelPredictionRow.id.in_(subq)).limit(limit).all()
+    pending = (
+        ModelPredictionRow.query
+        .filter(~ModelPredictionRow.id.in_(subq))
+        .order_by(ModelPredictionRow.timestamp_utc.desc())
+        .limit(limit)
+        .all()
+    )
 
     completed = 0
     missing = 0
@@ -87,7 +106,7 @@ def match_pending_outcomes_in_db(neutral_band_pct: float = 0.0025, limit: int = 
                 HistoricalCandle.symbol == pred.symbol,
                 HistoricalCandle.timeframe == '5m',
                 HistoricalCandle.timestamp_utc > pred.timestamp_utc,
-                HistoricalCandle.timestamp_utc <= target_ts + timedelta(minutes=5),
+                HistoricalCandle.timestamp_utc < target_ts + timedelta(minutes=5),
             )
             .order_by(HistoricalCandle.timestamp_utc.asc())
             .all()
