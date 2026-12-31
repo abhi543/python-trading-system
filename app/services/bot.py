@@ -1,8 +1,11 @@
 import os
 import json
+import logging
 import threading
 import time
 import concurrent.futures
+
+logger = logging.getLogger(__name__)
 from datetime import datetime, timezone, timedelta
 import pandas as pd
 import numpy as np
@@ -264,8 +267,8 @@ class AutoTradingBot:
                 "past_sessions": self.past_sessions[:5]
             }
             _save_persistent_bot_state(data, self.state_filename)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Failed to persist bot state (%s): %s", self.state_filename, e)
 
     def add_log(self, message: str, level: str = "INFO"):
         now_str = datetime.now().strftime("%H:%M:%S")
@@ -367,8 +370,8 @@ class AutoTradingBot:
             for r in rows:
                 if r.symbol:
                     traded.add(r.symbol.strip().upper())
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Failed to query traded symbols for today: %s", e)
         return traded
 
     def get_status(self) -> dict:
@@ -495,8 +498,8 @@ class AutoTradingBot:
             try:
                 from app.services.paper_trader import AfterHoursPaperTradingEngine
                 AfterHoursPaperTradingEngine.slippage_pct = self.slippage_pct
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning("Failed to sync slippage_pct to AfterHoursPaperTradingEngine: %s", e)
         if "fast_period" in config:
             self.fast_period = int(config["fast_period"])
         if "slow_period" in config:
@@ -786,8 +789,8 @@ class AutoTradingBot:
                     "suggested_tp": c_tp,
                     "reason": pat_res.get("reason", "1-2-3 Neckline Trigger")
                 })
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("1-2-3 reversal evaluation failed: %s", e)
 
         # 5. Candidate: RSI Extreme 20/80 Mean Reversion
         if rsi_curr <= 20.0:
@@ -1618,8 +1621,8 @@ class AutoTradingBot:
                 if getattr(self, "_last_excel_export_date", None) != today_ist:
                     export_daily_excel_report(today_ist)
                     self._last_excel_export_date = today_ist
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning("Daily Excel report export failed for %s: %s", today_ist, e)
 
         return closed_trades
 
@@ -1674,8 +1677,9 @@ class AutoTradingBot:
                 pos_rec.trailing_active = False
                 try:
                     db.session.commit()
-                except Exception:
-                    pass
+                except Exception as e:
+                    db.session.rollback()
+                    logger.exception("Failed to commit forced-order SL/TP update for %s: %s", force_sym, e)
             chg = exec_res.get("charges", {}).get("total_charges", 0.0) if isinstance(exec_res, dict) and isinstance(exec_res.get("charges"), dict) else 0.0
             self.record_session_trade({
                 "symbol": force_sym,
@@ -1771,8 +1775,8 @@ class AutoTradingBot:
                     "ema_200": np_ema
                 }
                 self.nifty_market_regime = nifty_regime_info
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Failed to compute Nifty market regime: %s", e)
 
         batch_label = None
         if self.scan_mode in ["TOP_200_TURNOVER", "VOLUME_SHOCKERS_200"]:
@@ -1910,8 +1914,8 @@ class AutoTradingBot:
                         self.add_log(f"🏆 [DAILY GREEN DAY ACHIEVED] Target +{daily_target_pct:.1f}% hit! Desk P&L: ₹{total_session_pnl:+,.2f} (+{session_pnl_pct:.2f}%). Banking all profits and locking the day in GREEN!", "SUCCESS")
                         self.auto_square_off_all_positions(reason=f"Daily Green Target Hit (+{session_pnl_pct:.2f}%)")
                         self.persist_state()
-            except Exception:
-                pass
+            except Exception as e:
+                logger.exception("Daily green-day auto square-off failed: %s", e)
 
         # Never block SL/TP/trailing/stagnation exits when daily_circuit_tripped is True;
         # new entries are blocked individually below.

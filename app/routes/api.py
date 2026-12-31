@@ -94,15 +94,15 @@ def manage_ai_signals():
             ai_json_path = os.path.join(base_dir, 'data', 'latest_ai_signals.json')
             with open(ai_json_path, 'w', encoding='utf-8') as f:
                 json.dump(data, f, indent=2)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("Could not write local AI signals JSON (%s): %s", ai_json_path, e)
         try:
             import tempfile
             tmp_path = os.path.join(tempfile.gettempdir(), 'latest_ai_signals.json')
             with open(tmp_path, 'w', encoding='utf-8') as f:
                 json.dump(data, f, indent=2)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Could not write fallback AI signals JSON to /tmp: %s", e)
         res_alpha = bot_instance.update_ai_signals(signals, metadata=meta)
         return jsonify({
             "success": True,
@@ -1003,8 +1003,9 @@ def tick_bot():
 @api_bp.route('/bot/cron', methods=['GET', 'POST'])
 def bot_cron():
     """
-    Automated Background Cron trigger called every 1 minute by Vercel Cron or GitHub Actions.
-    Triggers autonomous scanning, after-hours simulation, and order executions for NIFTY Bot.
+    Automated Background Cron trigger called by Vercel Cron (09:15 & 15:05 IST weekdays)
+    or an external scheduler / Railway cron. Triggers prediction verification, NIFTY Bot scan,
+    and post-3:00 PM EOD square-off + daily report export.
     """
     from datetime import datetime
     from app.services.bot import bot_instance

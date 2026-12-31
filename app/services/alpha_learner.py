@@ -163,12 +163,14 @@ class AlphaLearner:
             g_stat = cls._upsert_stat(ep.strategy_name, "ALL", "ALL", is_win, r_mult, 0.0)
             cls._upsert_stat(ep.strategy_name, ep.nifty_regime or "BULLISH", ep.time_window or "MIDDAY_1030_1400", is_win, r_mult, float(g_stat.ewma_expectancy or 0.0))
             db.session.commit()
-        except Exception:
+        except Exception as e:
+            import logging
             try:
                 from app import db
                 db.session.rollback()
-            except Exception:
-                pass
+            except Exception as rb_err:
+                logging.getLogger(__name__).warning("Rollback failed in alpha_learner: %s", rb_err)
+            logging.getLogger(__name__).warning("alpha_learner record_closed_episode failed: %s", e)
 
     @classmethod
     def score_candidates(cls, candidates: List[Dict[str, Any]], nifty_regime: str, time_window: Optional[str] = None) -> List[Dict[str, Any]]:

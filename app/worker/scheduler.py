@@ -44,16 +44,41 @@ def build_scheduler(service: IngestionService | None = None) -> BlockingSchedule
         replace_existing=True,
     )
 
-    # Post-close final daily/1h/15m reconciliation at 15:40 IST
+    # Post-close final 5m/15m/1h/1d reconciliation at 15:40 IST (includes 5m to catch any missed close bars)
     scheduler.add_job(
         svc.run_ingestion_cycle,
         trigger=CronTrigger(day_of_week='mon-fri', hour='15', minute='40', timezone='Asia/Kolkata'),
-        kwargs={'timeframes': ('15m', '1h', '1d'), 'force': True},
+        kwargs={'timeframes': ('5m', '15m', '1h', '1d'), 'force': True},
         id='nse_eod_reconcile',
         name='NSE Post-Close Reconciliation',
         max_instances=1,
         coalesce=True,
         misfire_grace_time=600,
+        replace_existing=True,
+    )
+
+    def _verify_due_predictions_job() -> None:
+        try:
+            from app import create_app
+            from app.services.ai_prediction_learner import AIPredictionLearner
+
+            app = create_app()
+            with app.app_context():
+                verified = AIPredictionLearner.verify_due_predictions(limit=50)
+                if verified:
+                    logger.info('Verified %d due AI predictions against market quotes.', verified)
+        except Exception:
+            logger.exception('Scheduled AI prediction verification failed')
+
+    # Verify due intraday predictions every 15 minutes during/just after market hours (IST)
+    scheduler.add_job(
+        _verify_due_predictions_job,
+        trigger=CronTrigger(day_of_week='mon-fri', hour='9-15', minute='*/15', timezone='Asia/Kolkata'),
+        id='nse_verify_predictions',
+        name='Verify Due AI Predictions',
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=300,
         replace_existing=True,
     )
     return scheduler

@@ -1,3 +1,4 @@
+import logging
 import json
 from datetime import datetime, timedelta, timezone
 import numpy as np
@@ -64,12 +65,13 @@ class AIPredictionLearner:
             )
             db.session.add(rec)
             db.session.commit()
-        except Exception:
+        except Exception as e:
             try:
                 from app import db
                 db.session.rollback()
-            except Exception:
-                pass
+            except Exception as rb_err:
+                logging.getLogger(__name__).warning("Rollback failed after log_prediction error: %s", rb_err)
+            logging.getLogger(__name__).warning("AIPredictionLearner.log_prediction failed: %s", e)
 
     @staticmethod
     def verify_due_predictions(limit: int = 15) -> int:
@@ -118,12 +120,13 @@ class AIPredictionLearner:
 
             if verified_count > 0:
                 db.session.commit()
-        except Exception:
+        except Exception as e:
             try:
                 from app import db
                 db.session.rollback()
-            except Exception:
-                pass
+            except Exception as rb_err:
+                logging.getLogger(__name__).warning("Rollback failed after verify_due_predictions error: %s", rb_err)
+            logging.getLogger(__name__).warning("AIPredictionLearner.verify_due_predictions failed: %s", e)
         return verified_count
 
     @classmethod

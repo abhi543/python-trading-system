@@ -19,7 +19,7 @@ def compute_temporal_features(df: pd.DataFrame) -> pd.DataFrame:
     out['is_morning_session'] = ((sess_min >= 30) & (sess_min < 120)).astype(float)
     out['is_midday_session'] = ((sess_min >= 120) & (sess_min < 315)).astype(float)
     out['is_closing_session'] = (sess_min >= 315).astype(float)
-    out['day_of_week'] = ts_ist.dt.dayofweek.astype(float)
+    out['day_of_week'] = ts_ist.dt.day_of_week.astype(float)
     out['month'] = ts_ist.dt.month.astype(float)
 
     # Opening range (first 15 min = first 3 x 5m bars) — backward-looking via expanding after 3 bars
