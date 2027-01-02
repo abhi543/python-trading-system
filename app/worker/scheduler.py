@@ -64,7 +64,7 @@ def build_scheduler(service: IngestionService | None = None) -> BlockingSchedule
 
             app = create_app()
             with app.app_context():
-                verified = AIPredictionLearner.verify_due_predictions(limit=50)
+                verified = AIPredictionLearner.verify_due_predictions(limit=250)
                 if verified:
                     logger.info('Verified %d due AI predictions against market quotes.', verified)
         except Exception:

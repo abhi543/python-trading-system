@@ -74,10 +74,12 @@ class AIPredictionLearner:
             logging.getLogger(__name__).warning("AIPredictionLearner.log_prediction failed: %s", e)
 
     @staticmethod
-    def verify_due_predictions(limit: int = 15) -> int:
+    def verify_due_predictions(limit: int = 100) -> int:
         verified_count = 0
         try:
+            from sqlalchemy import text
             from app import db
+            from app.models.data_engineering import HistoricalCandle
             from app.models.trading import AIPredictionLog
             from app.services.market_data import MarketDataService
 
@@ -94,14 +96,67 @@ class AIPredictionLearner:
             if not due:
                 return 0
 
-            price_cache = {}
-            for rec in due:
-                if rec.symbol not in price_cache:
-                    q = MarketDataService.get_quote(rec.symbol)
-                    price_cache[rec.symbol] = float(q["price"]) if q and "price" in q else None
+            # Build exact timestamp-matched actual prices from saved 5m candles (PostgreSQL fast path, ORM fallback)
+            candle_map: dict[int, float] = {}
+            bind = db.session.get_bind()
+            if bind is not None and bind.dialect.name == "postgresql":
+                ids = [r.id for r in due]
+                rows = db.session.execute(
+                    text("""
+                        SELECT p.id, c.close
+                        FROM ai_prediction_logs p
+                        JOIN LATERAL (
+                            SELECT hc.close
+                            FROM historical_candles hc
+                            WHERE hc.symbol = p.symbol
+                              AND hc.timeframe = '5m'
+                              AND hc.timestamp_utc >= p.verify_after
+                              AND hc.timestamp_utc <= p.verify_after + INTERVAL '15 minutes'
+                            ORDER BY hc.timestamp_utc ASC
+                            LIMIT 1
+                        ) c ON true
+                        WHERE p.id = ANY(:ids)
+                    """),
+                    {"ids": ids},
+                ).fetchall()
+                candle_map = {int(r[0]): float(r[1]) for r in rows if r[1] is not None}
+            else:
+                for rec in due:
+                    va = rec.verify_after
+                    if va is None:
+                        continue
+                    c_row = (
+                        HistoricalCandle.query.filter(
+                            HistoricalCandle.symbol == rec.symbol,
+                            HistoricalCandle.timeframe == "5m",
+                            HistoricalCandle.timestamp_utc >= va,
+                            HistoricalCandle.timestamp_utc <= va + timedelta(minutes=15),
+                        )
+                        .order_by(HistoricalCandle.timestamp_utc.asc())
+                        .first()
+                    )
+                    if c_row and c_row.close is not None:
+                        candle_map[rec.id] = float(c_row.close)
 
-                actual_price = price_cache.get(rec.symbol)
-                if not actual_price or rec.entry_price <= 0:
+            price_cache: dict[str, float | None] = {}
+            for rec in due:
+                if not rec.entry_price or rec.entry_price <= 0:
+                    continue
+
+                actual_price = candle_map.get(rec.id)
+                if actual_price is None:
+                    # Only fall back to live quote if freshly due (<= 20 min past verify_after) to avoid stale distortion
+                    va = rec.verify_after
+                    if va is not None:
+                        va_utc = va if va.tzinfo is not None else va.replace(tzinfo=timezone.utc)
+                        if (now - va_utc).total_seconds() > 1200:
+                            continue
+                    if rec.symbol not in price_cache:
+                        q = MarketDataService.get_quote(rec.symbol)
+                        price_cache[rec.symbol] = float(q["price"]) if q and "price" in q else None
+                    actual_price = price_cache.get(rec.symbol)
+
+                if not actual_price:
                     continue
 
                 actual_ret_pct = ((actual_price - rec.entry_price) / rec.entry_price) * 100.0
