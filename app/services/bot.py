@@ -179,7 +179,7 @@ class AutoTradingBot:
         self.survival_mode = persisted.get("survival_mode", True)
         self.daily_max_drawdown_pct = 1.0 if self.name == "ALPHA" else float(persisted.get("daily_max_drawdown_pct", 1.5))
         self.min_risk_reward_ratio = 2.0 if self.name == "ALPHA" else float(persisted.get("min_risk_reward_ratio", 2.5))
-        self.survival_breakeven_pct = float(persisted.get("survival_breakeven_pct", 0.5))
+        self.survival_breakeven_pct = float(persisted.get("survival_breakeven_pct", 0.85))
         self.enable_partial_profits = persisted.get("enable_partial_profits", True)
         self.stagnation_timeout_mins = int(persisted.get("stagnation_timeout_mins", 45))
         self.daily_circuit_tripped = bool(persisted.get("daily_circuit_tripped", False))
@@ -248,7 +248,7 @@ class AutoTradingBot:
                 "survival_mode": getattr(self, "survival_mode", True),
                 "daily_max_drawdown_pct": getattr(self, "daily_max_drawdown_pct", 1.5),
                 "min_risk_reward_ratio": getattr(self, "min_risk_reward_ratio", 2.5),
-                "survival_breakeven_pct": getattr(self, "survival_breakeven_pct", 0.5),
+                "survival_breakeven_pct": getattr(self, "survival_breakeven_pct", 0.85),
                 "enable_partial_profits": getattr(self, "enable_partial_profits", True),
                 "stagnation_timeout_mins": getattr(self, "stagnation_timeout_mins", 45),
                 "daily_circuit_tripped": getattr(self, "daily_circuit_tripped", False),
@@ -351,6 +351,17 @@ class AutoTradingBot:
             self.last_scan_summary["trades_executed"] = len(self.session_trades)
             self.persist_state()
 
+        if side in ("SELL", "COVER") and not self.is_after_hours_forced:
+            try:
+                from app.services.alpha_learner import AlphaLearner
+                pnl_val = float(trade_data.get("realized_pnl") or 0.0)
+                chg_val = float(trade_data.get("charges") or 0.0)
+                exit_px = float(trade_data.get("exit_price") or trade_data.get("price") or 0.0)
+                reason_str = str(trade_data.get("reason") or trade_data.get("action") or "CLOSED")
+                AlphaLearner.record_exit(None, trade_sym or "", exit_px, reason_str, round(pnl_val + chg_val, 2), chg_val, pnl_val)
+            except Exception as e:
+                logger.warning("AlphaLearner.record_exit hook failed for %s: %s", trade_sym, e)
+
     def get_intraday_traded_symbols(self, client_traded_symbols: list = None) -> set:
         """Prevent duplicate intraday re-entries on Alpha using TradeHistory (Night Hawk remains unlimited)."""
         if self.is_after_hours_forced or self.name != "ALPHA":
@@ -451,7 +462,7 @@ class AutoTradingBot:
             "survival_mode": getattr(self, "survival_mode", True),
             "daily_max_drawdown_pct": getattr(self, "daily_max_drawdown_pct", 1.5),
             "min_risk_reward_ratio": getattr(self, "min_risk_reward_ratio", 2.5),
-            "survival_breakeven_pct": getattr(self, "survival_breakeven_pct", 0.5),
+            "survival_breakeven_pct": getattr(self, "survival_breakeven_pct", 0.85),
             "enable_partial_profits": getattr(self, "enable_partial_profits", True),
             "stagnation_timeout_mins": getattr(self, "stagnation_timeout_mins", 45),
             "daily_circuit_tripped": getattr(self, "daily_circuit_tripped", False),
@@ -923,7 +934,8 @@ class AutoTradingBot:
                 if pnl_pct >= be_target and not getattr(pos, 'trailing_active', False):
                     pos.trailing_active = True
                     cur_sl = getattr(pos, 'stop_loss', 0.0) or 0.0
-                    be_fee_buffer = 1.0015 if not is_short else 0.9985
+                    # Lock +0.35% above/below entry so stop clears ~0.15% round-trip NSE charges with net profit
+                    be_fee_buffer = 1.0035 if not is_short else 0.9965
                     be_price = round(avg_price * be_fee_buffer, 2)
                     should_raise_sl = (cur_sl < be_price) if not is_short else (cur_sl > be_price or cur_sl == 0.0)
                     if should_raise_sl:
@@ -943,7 +955,7 @@ class AutoTradingBot:
                         if partial_res and partial_res.get("success"):
                             pos.partial_profit_taken = True
                             pos.trailing_active = True
-                            pos.stop_loss = round(avg_price * (1.0015 if not is_short else 0.9985), 2)
+                            pos.stop_loss = round(avg_price * (1.0035 if not is_short else 0.9965), 2)
                             try:
                                 db.session.commit()
                             except Exception:
